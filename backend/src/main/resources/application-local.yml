@@ -24,3 +24,8 @@ logging:
   level:
     com.hackathon.backend: DEBUG
     org.springframework.security: INFO
+
+app:
+  aws:
+    radar:
+      allow-anonymous-local: true

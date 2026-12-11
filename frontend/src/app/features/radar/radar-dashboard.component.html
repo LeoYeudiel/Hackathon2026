@@ -1,0 +1,440 @@
+<div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+  <!-- Encabezado principal + acciones + estado AWS -->
+  <section class="glass-card lg:col-span-12 p-4 sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            Inteligencia de Datos Operativos
+          </span>
+          @if (radarService.status()?.awsStatus; as aws) {
+            <span class="rounded-full border border-white/60 bg-white/50 px-2.5 py-0.5 text-[11px] font-medium text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]">
+              {{ aws.activeEngineLabel }}
+            </span>
+          }
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
+          Radar de Fugas Silenciosas
+        </h1>
+        <p class="max-w-3xl text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
+          Sube facturas (CSV), registros de inventario y telemetría energética/logística (JSON). El sistema cruza las 3 fuentes automáticamente para exponer anomalías ocultas y causa raíz ejecutiva.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          (click)="loadDemo()"
+          [disabled]="radarService.isAnalyzing()"
+          class="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition-all hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          @if (radarService.isAnalyzing()) {
+            <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            <span>Analizando cruce...</span>
+          } @else {
+            <span>Cargar demo (3 fuentes) y detectar fugas</span>
+          }
+        </button>
+
+        <button
+          type="button"
+          (click)="runAnalysis()"
+          [disabled]="radarService.isAnalyzing() || loadedSourcesCount() < 2"
+          class="glass-inset px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#06241b] hover:border-emerald-500/50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white dark:hover:text-emerald-300"
+        >
+          Ejecutar cruce ({{ loadedSourcesCount() }}/3)
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de arquitectura AWS -->
+    @if (radarService.status()?.awsStatus; as aws) {
+      <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="glass-inset flex items-center justify-between px-3 py-2 text-xs">
+          <span class="font-semibold text-[#163a2e] dark:text-[#cce5da]">Amazon S3</span>
+          <span [class]="aws.s3IngestionEnabled ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-[#4e7364] dark:text-[#8ab5a4]'">
+            {{ aws.s3IngestionEnabled ? 'Conectado' : 'Local / Listo' }}
+          </span>
+        </div>
+        <div class="glass-inset flex items-center justify-between px-3 py-2 text-xs">
+          <span class="font-semibold text-[#163a2e] dark:text-[#cce5da]">AWS Glue / Lambda</span>
+          <span class="text-emerald-700 dark:text-emerald-400 font-semibold">ETL Normalizer</span>
+        </div>
+        <div class="glass-inset flex items-center justify-between px-3 py-2 text-xs">
+          <span class="font-semibold text-[#163a2e] dark:text-[#cce5da]">Amazon Athena</span>
+          <span [class]="aws.athenaEnabled ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-[#4e7364] dark:text-[#8ab5a4]'">
+            {{ aws.athenaEnabled ? aws.athenaDatabase : 'SQL Simulado' }}
+          </span>
+        </div>
+        <div class="glass-inset flex items-center justify-between px-3 py-2 text-xs">
+          <span class="font-semibold text-[#163a2e] dark:text-[#cce5da]">Amazon Bedrock</span>
+          <span [class]="aws.bedrockEnabled ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-[#4e7364] dark:text-[#8ab5a4]'">
+            {{ aws.bedrockEnabled ? 'IA Activa' : 'Síntesis Local' }}
+          </span>
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Alerta de error -->
+  @if (radarService.errorMessage(); as error) {
+    <div
+      role="alert"
+      class="lg:col-span-12 rounded-2xl border border-rose-300/70 bg-rose-50/80 px-4 py-3 text-xs sm:text-sm font-medium text-rose-900 backdrop-blur-md dark:border-rose-500/35 dark:bg-rose-950/65 dark:text-rose-200"
+    >
+      {{ error }}
+    </div>
+  }
+
+  <!-- Ingesta de las 3 fuentes -->
+  <section class="lg:col-span-12 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+    @for (card of sourceCards; track card.type) {
+      @let summary = getSourceSummary(card.type);
+      @let isUploading = radarService.uploadingSource() === card.type;
+      <div class="glass-card flex flex-col justify-between p-4">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-[#06241b] dark:text-white">{{ card.title }}</h2>
+              <p class="mt-0.5 text-xs text-[#355c4d] dark:text-[#9ec5b6]">{{ card.subtitle }}</p>
+            </div>
+            <span class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+              {{ card.badge }}
+            </span>
+          </div>
+
+          <label
+            (dragover)="onDragOver($event, card.type)"
+            (dragleave)="onDragLeave($event)"
+            (drop)="onDrop($event, card.type)"
+            class="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition-all"
+            [class]="
+              draggingSource() === card.type
+                ? 'border-emerald-500 bg-emerald-100/50 dark:border-emerald-400 dark:bg-emerald-950/45'
+                : 'border-white/70 bg-white/40 hover:border-emerald-500/70 dark:border-white/20 dark:bg-white/[0.05] dark:hover:border-emerald-400/60'
+            "
+          >
+            <input
+              type="file"
+              [accept]="card.accept"
+              [disabled]="isUploading"
+              (change)="onFileSelected($event, card.type)"
+              class="hidden"
+            />
+            <span class="text-xs font-semibold text-[#06241b] dark:text-[#e6f2ec]">
+              @if (isUploading) {
+                Procesando e ingiriendo...
+              } @else {
+                Arrastra tu archivo o haz clic aquí
+              }
+            </span>
+            <span class="mt-1 text-[11px] text-[#4e7364] dark:text-[#8ab5a4]">
+              Esperado: {{ card.sampleName }}
+            </span>
+          </label>
+        </div>
+
+        <div class="mt-3 flex items-center justify-between gap-2 border-t border-white/50 pt-2.5 text-xs dark:border-white/10">
+          @if (summary && summary.recordCount > 0) {
+            <div class="min-w-0">
+              <p class="truncate font-semibold text-emerald-800 dark:text-emerald-300">
+                {{ summary.fileName }} ({{ summary.recordCount }} reg.)
+              </p>
+              <p class="truncate text-[10px] text-[#4e7364] dark:text-[#8ab5a4]">
+                {{ summary.status }}
+              </p>
+            </div>
+          } @else {
+            <span class="text-[11px] text-[#4e7364] dark:text-[#8ab5a4]">Sin archivo cargado</span>
+          }
+
+          <button
+            type="button"
+            (click)="downloadSample(card.type, card.sampleName)"
+            class="shrink-0 rounded-lg border border-white/60 bg-white/50 px-2.5 py-1 text-[11px] font-semibold text-[#163a2e] hover:border-emerald-500/50 hover:text-emerald-800 dark:border-white/15 dark:bg-white/10 dark:text-[#cce5da]"
+          >
+            Ejemplo
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Resultados del análisis -->
+  @if (radarService.analysis(); as result) {
+    <!-- KPIs principales -->
+    <section class="lg:col-span-12 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div class="glass-card-forest p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/85">
+          Gasto Operativo Analizado
+        </p>
+        <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
+          {{ formatCurrency(result.kpis.totalOperationalSpendMxn) }}
+        </p>
+        <p class="mt-0.5 text-xs text-emerald-100/80">
+          {{ result.kpis.crossSourceRecordsAnalyzed }} jornadas cruzadas
+        </p>
+      </div>
+
+      <div class="glass-card p-4 border-rose-400/50 bg-rose-50/70 dark:border-rose-500/35 dark:bg-rose-950/45">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-800 dark:text-rose-300">
+          Fuga Silenciosa Detectada
+        </p>
+        <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-300">
+          {{ formatCurrency(result.kpis.estimatedLeakageMxn) }}
+        </p>
+        <p class="mt-0.5 text-xs text-rose-800/90 dark:text-rose-200/85">
+          {{ result.kpis.leakagePercentage }}% del gasto operativo
+        </p>
+      </div>
+
+      <div class="glass-card-mint p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+          Anomalías Multi-Fuente
+        </p>
+        <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-[#06241b] dark:text-white">
+          {{ result.kpis.anomaliesDetectedCount }}
+        </p>
+        <p class="mt-0.5 text-xs text-[#2b5243] dark:text-[#a8cfc0]">
+          Turnos fuera de parámetro
+        </p>
+      </div>
+
+      <div class="glass-card-teal p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+          Entregas y Merma
+        </p>
+        <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-[#06241b] dark:text-white">
+          {{ result.kpis.totalDeliveries }}
+        </p>
+        <p class="mt-0.5 text-xs text-[#28504e] dark:text-[#a2cdcb]">
+          Entregas totales • {{ result.kpis.totalWasteUnits }} uds merma
+        </p>
+      </div>
+    </section>
+
+    <!-- Top 3 Hallazgos Ejecutivos (Amazon Bedrock / Causa Raíz) -->
+    <section class="glass-card lg:col-span-12 p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+            Top 3 Hallazgos Ejecutivos con Causa Raíz
+          </h2>
+          <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+            Motor activo: {{ result.executionEngine }} • ID {{ result.analysisId }}
+          </p>
+        </div>
+        <span class="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+          {{ result.usedBedrock ? 'Redactado por Amazon Bedrock' : 'Síntesis Ejecutiva Automática' }}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
+        @for (finding of result.topFindings; track finding.rank) {
+          <article class="glass-inset flex flex-col justify-between p-4 space-y-3">
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+                  [class]="severityBadgeClass(finding.severity)"
+                >
+                  #{{ finding.rank }} • {{ finding.severity }}
+                </span>
+                <span class="text-xs font-bold text-rose-700 dark:text-rose-300">
+                  Impacto: {{ formatCurrency(finding.financialImpactMxn) }}
+                </span>
+              </div>
+
+              <h3 class="text-sm sm:text-base font-bold text-[#06241b] dark:text-white leading-snug">
+                {{ finding.title }}
+              </h3>
+
+              <p class="text-xs leading-relaxed text-[#2b5243] dark:text-[#cce5da]">
+                {{ finding.executiveSummary }}
+              </p>
+
+              <div class="rounded-xl border border-white/60 bg-white/50 p-2.5 text-xs dark:border-white/10 dark:bg-white/[0.04]">
+                <p class="font-bold text-[#06241b] dark:text-emerald-300">Causa raíz cruzada</p>
+                <p class="mt-0.5 text-[#2b5243] dark:text-[#b2d4c6]">{{ finding.rootCause }}</p>
+              </div>
+
+              <div class="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-2.5 text-xs dark:border-emerald-400/20 dark:bg-emerald-950/40">
+                <p class="font-bold text-emerald-900 dark:text-emerald-200">Acción recomendada</p>
+                <p class="mt-0.5 text-[#163a2e] dark:text-[#d5ede3]">{{ finding.recommendation }}</p>
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <div class="flex flex-wrap gap-1.5">
+                @for (src of finding.sourcesCrossed; track src) {
+                  <span class="rounded-md border border-white/60 bg-white/55 px-2 py-0.5 text-[10px] font-semibold text-[#163a2e] dark:border-white/15 dark:bg-white/10 dark:text-[#cce5da]">
+                    {{ src }}
+                  </span>
+                }
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5">
+                @for (m of metricEntries(finding); track m.key) {
+                  <div class="rounded-lg border border-white/50 bg-white/35 px-2 py-1 text-[11px] dark:border-white/10 dark:bg-white/[0.03]">
+                    <span class="block text-[10px] text-[#4e7364] dark:text-[#8ab5a4]">{{ m.key }}</span>
+                    <span class="font-bold text-[#06241b] dark:text-white">{{ m.value }}</span>
+                  </div>
+                }
+              </div>
+
+              <button
+                type="button"
+                (click)="toggleSql(finding.rank)"
+                class="w-full rounded-lg border border-white/60 bg-white/45 px-3 py-1.5 text-[11px] font-semibold text-[#163a2e] hover:border-emerald-500/50 dark:border-white/15 dark:bg-white/[0.06] dark:text-[#cce5da]"
+              >
+                {{ expandedSqlRank() === finding.rank ? 'Ocultar SQL Athena' : 'Ver consulta SQL Athena' }}
+              </button>
+
+              @if (expandedSqlRank() === finding.rank) {
+                <pre class="overflow-x-auto rounded-xl bg-[#04140e] p-3 text-[11px] leading-relaxed text-emerald-200">{{ finding.evidenceSql }}</pre>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+
+    <!-- 2 Gráficas limpias y accionables -->
+    <section class="glass-card p-4 sm:p-5 lg:col-span-7 flex flex-col justify-between">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-[#06241b] dark:text-white">
+            Gasto de Insumos vs Entregas (Día × Turno)
+          </h2>
+          <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+            Barras en rojo indican turnos anómalos donde el gasto sube sin más entregas
+          </p>
+        </div>
+      </div>
+      <div class="relative h-72 w-full">
+        <canvas #shiftDayChartCanvas></canvas>
+      </div>
+    </section>
+
+    <section class="glass-card p-4 sm:p-5 lg:col-span-5 flex flex-col justify-between">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-[#06241b] dark:text-white">
+            Intensidad Energética por Planta y Turno
+          </h2>
+          <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+            kWh consumidos por entrega completada (desperdicio en ralentí)
+          </p>
+        </div>
+      </div>
+      <div class="relative h-72 w-full">
+        <canvas #energyChartCanvas></canvas>
+      </div>
+    </section>
+
+    <!-- Tabla consolidada del cruce multi-fuente -->
+    <section class="glass-card lg:col-span-12 p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-[#06241b] dark:text-white">
+            Tabla de Cruce Operativo Multi-Fuente
+          </h2>
+          <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+            Registros unificados por fecha, turno y planta ({{ visibleRows().length }} mostrados)
+          </p>
+        </div>
+
+        <div class="glass-inset inline-flex p-1">
+          <button
+            type="button"
+            (click)="rowFilter.set('ANOMALIES')"
+            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            [class]="
+              rowFilter() === 'ANOMALIES'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
+            "
+          >
+            Solo anomalías ({{ result.kpis.anomaliesDetectedCount }})
+          </button>
+          <button
+            type="button"
+            (click)="rowFilter.set('ALL')"
+            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+            [class]="
+              rowFilter() === 'ALL'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
+            "
+          >
+            Todas ({{ result.correlatedRows.length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-white/50 text-left text-xs dark:divide-white/10">
+          <thead>
+            <tr class="text-[11px] font-semibold uppercase tracking-wider text-[#355c4d] dark:text-[#9ec5b6]">
+              <th class="px-3 py-2.5">Fecha</th>
+              <th class="px-3 py-2.5">Día / Turno</th>
+              <th class="px-3 py-2.5">Planta</th>
+              <th class="px-3 py-2.5">Proveedor</th>
+              <th class="px-3 py-2.5">Factura</th>
+              <th class="px-3 py-2.5">Merma</th>
+              <th class="px-3 py-2.5">kWh / Entregas</th>
+              <th class="px-3 py-2.5">Paro</th>
+              <th class="px-3 py-2.5">Diagnóstico</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-white/40 dark:divide-white/5">
+            @for (row of visibleRows(); track row.date + row.shift + row.plantId) {
+              <tr class="hover:bg-white/35 dark:hover:bg-white/[0.04]">
+                <td class="whitespace-nowrap px-3 py-2.5 font-medium text-[#06241b] dark:text-white">
+                  {{ row.date }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">
+                  {{ row.dayOfWeek }} • {{ row.shift }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">
+                  {{ row.plantId }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">
+                  {{ row.supplier }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 font-semibold text-[#06241b] dark:text-white">
+                  {{ formatCurrency(row.invoiceAmountMxn) }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 font-semibold" [class]="row.wasteQty >= 12 ? 'text-rose-700 dark:text-rose-300' : 'text-[#2b5243] dark:text-[#cce5da]'">
+                  {{ row.wasteQty }} uds
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">
+                  {{ row.kwhConsumed }} kWh / {{ row.deliveriesCompleted }} ent.
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">
+                  {{ row.idleMinutes }} min
+                </td>
+                <td class="px-3 py-2.5">
+                  <span
+                    class="inline-flex rounded-lg border px-2 py-0.5 text-[11px] font-semibold"
+                    [class]="
+                      row.anomalous
+                        ? 'border-rose-400/45 bg-rose-500/15 text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/20 dark:text-rose-200'
+                        : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200'
+                    "
+                  >
+                    {{ row.anomalyReason }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>
