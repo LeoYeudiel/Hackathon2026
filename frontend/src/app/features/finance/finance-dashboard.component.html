@@ -1,0 +1,496 @@
+<div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+  <!-- Bloque encabezado + selector de rango -->
+  <div class="glass-card lg:col-span-12 flex flex-wrap items-center justify-between gap-3 p-4">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
+        Estadísticas Financieras
+      </h1>
+      <p class="mt-0.5 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
+        Visualiza tu budget disponible, controla gastos, configura ingresos y compara meses anteriores.
+      </p>
+    </div>
+
+    <div class="glass-inset inline-flex p-1">
+      <button
+        type="button"
+        (click)="setRange(6)"
+        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+        [class]="
+          selectedRange() === 6
+            ? 'bg-emerald-600 text-white shadow-sm'
+            : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
+        "
+      >
+        6 meses
+      </button>
+      <button
+        type="button"
+        (click)="setRange(12)"
+        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+        [class]="
+          selectedRange() === 12
+            ? 'bg-emerald-600 text-white shadow-sm'
+            : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
+        "
+      >
+        12 meses
+      </button>
+    </div>
+  </div>
+
+  <!-- Fila de 4 bloques KPI en cristal derivado de verde -->
+  <div class="lg:col-span-12 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+    <div class="glass-card-forest p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/85">
+        Budget total disponible
+      </p>
+      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
+        {{ formatCurrency(financeService.currentBudget()) }}
+      </p>
+      <p class="mt-0.5 text-xs text-emerald-100/80">Saldo acumulado actualizado</p>
+    </div>
+
+    <div class="glass-card-primary p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">
+        Ingresos del mes
+      </p>
+      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
+        {{ formatCurrency(financeService.currentMonthIncome()) }}
+      </p>
+      <p class="mt-0.5 text-xs text-emerald-50/90">Mes en curso (Dic)</p>
+    </div>
+
+    <div class="glass-card-mint p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+        Gastos listados ({{ financeService.expenses().length }})
+      </p>
+      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-400">
+        {{ formatCurrency(financeService.totalExpensesList()) }}
+      </p>
+      <p class="mt-0.5 text-xs text-[#2b5243] dark:text-[#a8cfc0]">Total del listado actual</p>
+    </div>
+
+    <div class="glass-card-teal p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+        Balance neto del mes
+      </p>
+      <p
+        class="mt-1.5 text-2xl sm:text-3xl font-bold"
+        [class]="
+          financeService.netMonthlySavings() >= 0
+            ? 'text-emerald-700 dark:text-emerald-300'
+            : 'text-rose-700 dark:text-rose-400'
+        "
+      >
+        {{ formatCurrency(financeService.netMonthlySavings()) }}
+      </p>
+      <p class="mt-0.5 text-xs text-[#28504e] dark:text-[#a2cdcb]">Ingresos menos egresos</p>
+    </div>
+  </div>
+
+  <!-- Contenedor 1: Gráfica de línea (Budget total disponible) -->
+  <section class="glass-card p-4 sm:p-5 lg:col-span-8 flex flex-col justify-between">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+          Evolución del Budget Disponible
+        </h2>
+        <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+          Comportamiento de tu liquidez acumulada ({{ selectedRange() }} meses)
+        </p>
+      </div>
+      <span class="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-900 backdrop-blur-sm dark:text-emerald-300">
+        Tendencia
+      </span>
+    </div>
+
+    <div class="relative h-72 w-full">
+      <canvas #budgetChartCanvas></canvas>
+    </div>
+  </section>
+
+  <!-- Contenedor 3: Configurar ingreso (Manual o Programado) -->
+  <section class="glass-card-sage p-4 sm:p-5 lg:col-span-4 flex flex-col justify-between">
+    <div>
+      <div class="space-y-0.5">
+        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+          Configurar Ingreso
+        </h2>
+        <p class="text-xs text-[#345032] dark:text-[#aecba9]">
+          Ingreso manual inmediato o cifra programada.
+        </p>
+      </div>
+
+      <!-- Selector Manual vs Programado -->
+      <div class="glass-inset mt-3 grid grid-cols-2 p-1">
+        <button
+          type="button"
+          (click)="incomeMode.set('manual'); incomeFeedback.set(null)"
+          class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
+          [class]="
+            incomeMode() === 'manual'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
+          "
+        >
+          Manual
+        </button>
+        <button
+          type="button"
+          (click)="incomeMode.set('scheduled'); incomeFeedback.set(null)"
+          class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
+          [class]="
+            incomeMode() === 'scheduled'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
+          "
+        >
+          Programado
+        </button>
+      </div>
+
+      @if (incomeFeedback(); as feedback) {
+        <div
+          role="status"
+          class="mt-3 rounded-xl border border-emerald-300/70 bg-white/70 px-3 py-2 text-xs font-medium text-emerald-950 backdrop-blur-md dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-200"
+        >
+          {{ feedback }}
+        </div>
+      }
+
+      @if (incomeMode() === 'manual') {
+        <form [formGroup]="manualIncomeForm" (ngSubmit)="submitManualIncome()" novalidate class="mt-3 space-y-3">
+          <div class="space-y-1">
+            <label for="manual-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Concepto o fuente
+            </label>
+            <input
+              id="manual-source"
+              type="text"
+              formControlName="source"
+              placeholder="Ej. Proyecto freelance AWS"
+              class="glass-input block w-full px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div class="space-y-1">
+            <label for="manual-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Monto (MXN)
+            </label>
+            <input
+              id="manual-amount"
+              type="number"
+              min="1"
+              formControlName="amount"
+              placeholder="5000"
+              class="glass-input block w-full px-3 py-2 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
+          >
+            Agregar al budget
+          </button>
+        </form>
+
+        <div class="mt-4 border-t border-white/50 pt-3 dark:border-white/10">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-[#345032] dark:text-[#aecba9]">
+            Últimos ingresos manuales
+          </p>
+          <ul class="mt-2 space-y-1.5">
+            @for (entry of financeService.manualIncomes().slice(0, 3); track entry.id) {
+              <li class="glass-inset flex items-center justify-between px-3 py-1.5 text-xs">
+                <div class="min-w-0 pr-2">
+                  <p class="truncate font-semibold text-[#06241b] dark:text-white">{{ entry.source }}</p>
+                  <p class="text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">{{ entry.date }}</p>
+                </div>
+                <span class="shrink-0 font-bold text-emerald-700 dark:text-emerald-400">
+                  +{{ formatCurrency(entry.amount) }}
+                </span>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else {
+        <form [formGroup]="scheduledIncomeForm" (ngSubmit)="submitScheduledIncome()" novalidate class="mt-3 space-y-2.5">
+          <div class="glass-inset flex items-center justify-between px-3 py-2">
+            <label for="scheduled-enabled" class="text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Depósito automático activo
+            </label>
+            <input
+              id="scheduled-enabled"
+              type="checkbox"
+              formControlName="enabled"
+              class="h-4 w-4 rounded border-white/70 bg-white/60 accent-emerald-600 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div class="space-y-1">
+            <label for="scheduled-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Concepto del ingreso
+            </label>
+            <input
+              id="scheduled-source"
+              type="text"
+              formControlName="source"
+              class="glass-input block w-full px-3 py-1.5 text-sm"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label for="scheduled-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+                Cifra (MXN)
+              </label>
+              <input
+                id="scheduled-amount"
+                type="number"
+                min="1"
+                formControlName="amount"
+                class="glass-input block w-full px-3 py-1.5 text-sm"
+              />
+            </div>
+
+            <div class="space-y-1">
+              <label for="scheduled-frequency" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+                Frecuencia
+              </label>
+              <select
+                id="scheduled-frequency"
+                formControlName="frequency"
+                class="glass-input block w-full px-3 py-1.5 text-sm"
+              >
+                @for (freq of frequencies; track freq) {
+                  <option [value]="freq">{{ freq }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="scheduled-day" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Día de depósito (1 - 28)
+            </label>
+            <input
+              id="scheduled-day"
+              type="number"
+              min="1"
+              max="28"
+              formControlName="nextDepositDay"
+              class="glass-input block w-full px-3 py-1.5 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
+          >
+            Guardar programación
+          </button>
+        </form>
+
+        @if (financeService.scheduledIncome(); as config) {
+          <div class="glass-inset mt-3 p-2.5 text-xs">
+            <p class="font-semibold text-[#06241b] dark:text-white">
+              Resumen: {{ config.enabled ? 'Activo' : 'Pausado' }}
+            </p>
+            <p class="mt-0.5 text-[#345032] dark:text-[#aecba9]">
+              {{ config.source }} &bull; {{ formatCurrency(config.amount) }} ({{ config.frequency }}, día {{ config.nextDepositDay }})
+            </p>
+          </div>
+        }
+      }
+    </div>
+  </section>
+
+  <!-- Contenedor 2: Lista de gastos (Nombre, Categoría y Monto) -->
+  <section class="glass-card flex flex-col p-4 sm:p-5 lg:col-span-5">
+    <div class="flex flex-col gap-2.5 border-b border-white/50 pb-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+          Listado de Gastos
+        </h2>
+        <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+          Nombre, categoría y monto
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select
+          [value]="selectedCategory()"
+          (change)="onCategoryFilterChange($event)"
+          aria-label="Filtrar gastos por categoría"
+          class="glass-input px-2.5 py-1.5 text-xs font-medium"
+        >
+          <option value="Todas">Todas</option>
+          @for (cat of categories; track cat) {
+            <option [value]="cat">{{ cat }}</option>
+          }
+        </select>
+
+        <button
+          type="button"
+          (click)="toggleExpenseForm()"
+          class="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
+        >
+          <span>{{ showExpenseForm() ? 'Cerrar' : '+ Gasto' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Formulario inline para agregar gasto -->
+    @if (showExpenseForm()) {
+      <form
+        [formGroup]="expenseForm"
+        (ngSubmit)="submitExpense()"
+        novalidate
+        class="glass-inset mt-3 grid grid-cols-1 gap-2 p-3 sm:grid-cols-12"
+      >
+        <div class="sm:col-span-5">
+          <input
+            type="text"
+            formControlName="name"
+            placeholder="Nombre del gasto"
+            class="glass-input block w-full px-2.5 py-1.5 text-xs"
+          />
+        </div>
+        <div class="sm:col-span-4">
+          <select
+            formControlName="category"
+            class="glass-input block w-full px-2.5 py-1.5 text-xs"
+          >
+            @for (cat of categories; track cat) {
+              <option [value]="cat">{{ cat }}</option>
+            }
+          </select>
+        </div>
+        <div class="sm:col-span-3 flex gap-1.5">
+          <input
+            type="number"
+            min="1"
+            formControlName="amount"
+            placeholder="Monto"
+            class="glass-input block w-full px-2.5 py-1.5 text-xs"
+          />
+          <button
+            type="submit"
+            class="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            Ok
+          </button>
+        </div>
+      </form>
+    }
+
+    <!-- Lista de gastos -->
+    <ul class="mt-3 max-h-[430px] space-y-2 overflow-y-auto pr-1">
+      @for (expense of filteredExpenses(); track expense.id) {
+        <li class="glass-inset flex items-center justify-between gap-2.5 px-3 py-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="truncate text-xs sm:text-sm font-semibold text-[#06241b] dark:text-white">
+                {{ expense.name }}
+              </p>
+              <span
+                class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm"
+                [class]="categoryBadgeClass(expense.category)"
+              >
+                {{ expense.category }}
+              </span>
+            </div>
+            <p class="mt-0.5 text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
+              {{ expense.date }}
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400">
+              -{{ formatCurrency(expense.amount) }}
+            </span>
+            <button
+              type="button"
+              (click)="removeExpense(expense.id)"
+              aria-label="Eliminar gasto"
+              class="rounded-lg p-1 text-[#4e7364] hover:bg-rose-500/15 hover:text-rose-700 dark:text-[#8ab5a4] dark:hover:text-rose-300"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              </svg>
+            </button>
+          </div>
+        </li>
+      } @empty {
+        <li class="py-8 text-center text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
+          No hay gastos registrados en esta categoría.
+        </li>
+      }
+    </ul>
+  </section>
+
+  <!-- Contenedor 4: Estadísticas de meses anteriores (Egresos vs Ingresos) -->
+  <section class="glass-card p-4 sm:p-5 lg:col-span-7">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+          Comparativa Mensual: Egresos vs Ingresos
+        </h2>
+        <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+          Rendimiento de los últimos 12 meses y balance neto mensual
+        </p>
+      </div>
+      <span class="rounded-lg border border-teal-400/30 bg-teal-500/15 px-2.5 py-1 text-xs font-semibold text-teal-900 backdrop-blur-sm dark:text-teal-300">
+        12 meses
+      </span>
+    </div>
+
+    <div class="relative h-60 w-full">
+      <canvas #comparisonChartCanvas></canvas>
+    </div>
+
+    <div class="glass-inset mt-4 max-h-56 overflow-auto">
+      <table class="w-full min-w-[500px] text-left text-xs">
+        <thead class="sticky top-0 border-b border-white/50 bg-white/60 uppercase tracking-wider text-[#2b5243] backdrop-blur-md dark:border-white/10 dark:bg-[#0d241b]/85 dark:text-[#9ec5b6]">
+          <tr>
+            <th class="px-3 py-2">Mes</th>
+            <th class="px-3 py-2">Ingresos</th>
+            <th class="px-3 py-2">Egresos</th>
+            <th class="px-3 py-2">Balance</th>
+            <th class="px-3 py-2">Budget</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/40 dark:divide-white/10">
+          @for (stat of financeService.monthlyStats(); track stat.month) {
+            <tr class="hover:bg-white/45 dark:hover:bg-white/[0.06]">
+              <td class="px-3 py-2 font-semibold text-[#06241b] dark:text-white">{{ stat.month }}</td>
+              <td class="px-3 py-2 font-medium text-emerald-700 dark:text-emerald-400">
+                {{ formatCurrency(stat.income) }}
+              </td>
+              <td class="px-3 py-2 font-medium text-rose-700 dark:text-rose-400">
+                {{ formatCurrency(stat.expenses) }}
+              </td>
+              <td class="px-3 py-2">
+                <span
+                  class="inline-flex rounded-md px-2 py-0.5 font-semibold backdrop-blur-sm"
+                  [class]="
+                    stat.income - stat.expenses >= 0
+                      ? 'bg-emerald-500/15 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300'
+                      : 'bg-rose-500/15 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                  "
+                >
+                  {{ formatCurrency(stat.income - stat.expenses) }}
+                </span>
+              </td>
+              <td class="px-3 py-2 font-medium text-[#163a2e] dark:text-[#cce5da]">
+                {{ formatCurrency(stat.budgetBalance) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

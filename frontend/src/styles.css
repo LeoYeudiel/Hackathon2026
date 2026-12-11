@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+
+  body {
+    color: #06241b;
+    background-color: #e6faf2;
+    background-image:
+      radial-gradient(at 10% 15%, rgba(16, 185, 129, 0.34) 0px, transparent 50%),
+      radial-gradient(at 88% 12%, rgba(20, 184, 166, 0.28) 0px, transparent 48%),
+      radial-gradient(at 78% 82%, rgba(132, 204, 22, 0.22) 0px, transparent 52%),
+      radial-gradient(at 18% 85%, rgba(52, 211, 153, 0.26) 0px, transparent 50%),
+      linear-gradient(135deg, #e6faf2 0%, #ddf5ee 50%, #ebf9e8 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  html.dark body {
+    color: #f0fdf7;
+    background-color: #04110d;
+    background-image:
+      radial-gradient(at 12% 18%, rgba(16, 185, 129, 0.26) 0px, transparent 52%),
+      radial-gradient(at 86% 16%, rgba(13, 148, 136, 0.24) 0px, transparent 50%),
+      radial-gradient(at 80% 84%, rgba(5, 150, 105, 0.20) 0px, transparent 52%),
+      radial-gradient(at 16% 84%, rgba(101, 163, 13, 0.14) 0px, transparent 48%),
+      linear-gradient(135deg, #04110d 0%, #061813 50%, #071b14 100%);
+    background-attachment: fixed;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply rounded-2xl border border-white/65 bg-white/55 backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-white/15 dark:bg-[#0b1f18]/55;
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.75),
+      0 10px 30px -10px rgba(6, 78, 59, 0.14);
+  }
+
+  html.dark .glass-card {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+      0 14px 34px -10px rgba(0, 0, 0, 0.5);
+  }
+
+  .glass-card-mint {
+    @apply rounded-2xl border border-white/70 bg-emerald-50/50 text-[#06241b] backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-emerald-400/20 dark:bg-emerald-950/45 dark:text-[#f0fdf7];
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.75),
+      0 10px 28px -10px rgba(6, 78, 59, 0.14);
+  }
+
+  html.dark .glass-card-mint {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
+      0 14px 32px -10px rgba(0, 0, 0, 0.45);
+  }
+
+  .glass-card-sage {
+    @apply rounded-2xl border border-white/70 bg-lime-50/45 text-[#06241b] backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-lime-300/15 dark:bg-[#13291b]/55 dark:text-[#f0fdf7];
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.75),
+      0 10px 28px -10px rgba(6, 78, 59, 0.14);
+  }
+
+  html.dark .glass-card-sage {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
+      0 14px 32px -10px rgba(0, 0, 0, 0.45);
+  }
+
+  .glass-card-teal {
+    @apply rounded-2xl border border-white/70 bg-teal-50/50 text-[#06241b] backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-teal-400/20 dark:bg-teal-950/45 dark:text-[#f0fdf7];
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.75),
+      0 10px 28px -10px rgba(6, 78, 59, 0.14);
+  }
+
+  html.dark .glass-card-teal {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
+      0 14px 32px -10px rgba(0, 0, 0, 0.45);
+  }
+
+  .glass-card-forest {
+    @apply rounded-2xl border border-white/25 bg-[#0d3528]/80 text-[#f0fdf7] backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-emerald-300/20 dark:bg-[#113d2e]/70;
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+      0 12px 32px -10px rgba(4, 36, 26, 0.35);
+  }
+
+  .glass-card-primary {
+    @apply rounded-2xl border border-white/30 bg-emerald-600/85 text-white backdrop-blur-xl backdrop-saturate-150 transition-all duration-200 dark:border-emerald-300/25 dark:bg-emerald-600/75;
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+      0 12px 30px -10px rgba(5, 150, 105, 0.35);
+  }
+
+  .glass-inset {
+    @apply rounded-xl border border-white/60 bg-white/45 backdrop-blur-md transition-colors duration-200 dark:border-white/10 dark:bg-white/[0.05];
+  }
+
+  .glass-input {
+    @apply rounded-xl border border-white/70 bg-white/60 text-[#06241b] placeholder:text-[#4e7364] backdrop-blur-sm transition-colors focus:border-emerald-500 focus:bg-white/85 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-white/15 dark:bg-white/[0.07] dark:text-[#f0fdf7] dark:placeholder:text-[#78a190] dark:focus:border-emerald-400 dark:focus:bg-white/[0.12];
+  }
+
+  .glass-modal {
+    @apply rounded-2xl border border-white/75 bg-white/80 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-[#0a1f18]/85;
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
+      0 24px 50px -12px rgba(6, 78, 59, 0.25);
+  }
+
+  html.dark .glass-modal {
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      0 24px 55px -12px rgba(0, 0, 0, 0.65);
+  }
+}

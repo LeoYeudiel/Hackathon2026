@@ -1,0 +1,32 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Environment variables (never commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Java / Maven
+target/
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+# Local databases
+*.mv.db
+*.trace.db
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+npm-debug.log*

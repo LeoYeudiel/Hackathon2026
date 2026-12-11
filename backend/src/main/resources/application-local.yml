@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:hackathon_db;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # jwk-set-uri se resuelve de forma perezosa (lazy) al validar el primer token,
+          # permitiendo levantar el servidor en local incluso antes de crear el User Pool en AWS.
+          jwk-set-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${AWS_COGNITO_USER_POOL_ID:us-east-1_placeholder}/.well-known/jwks.json
+
+logging:
+  level:
+    com.hackathon.backend: DEBUG
+    org.springframework.security: INFO
