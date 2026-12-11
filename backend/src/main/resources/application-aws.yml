@@ -32,3 +32,9 @@ logging:
   level:
     com.hackathon.backend: INFO
     org.springframework.security: WARN
+
+app:
+  aws:
+    radar:
+      allow-anonymous-local: false
+      s3-ingestion-enabled: ${AWS_RADAR_S3_ENABLED:true}

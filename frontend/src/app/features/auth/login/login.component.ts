@@ -53,7 +53,7 @@ export class LoginComponent {
         next: (result) => {
           this.statusMessage.set(result);
           if (result.success) {
-            void this.router.navigate(['/app/users']);
+            void this.router.navigate(['/app/radar']);
           }
         },
         error: () =>
