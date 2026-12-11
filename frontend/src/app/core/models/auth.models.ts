@@ -1,0 +1,46 @@
+export interface LoginRequest {
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}
+
+export interface RegisterRequest {
+  fullName: string;
+  email: string;
+  password: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ConfirmResetPasswordRequest {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface AuthActionResult {
+  success: boolean;
+  message: string;
+}
+
+export interface AuthUserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: 'ADMIN' | 'USER';
+  department: string;
+  phone: string;
+  bio: string;
+  currency: 'MXN' | 'USD' | 'EUR';
+  memberSince: string;
+}
+
+export interface ProfileActivityItem {
+  id: string;
+  action: string;
+  detail: string;
+  date: string;
+  device: string;
+}
