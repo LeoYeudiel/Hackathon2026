@@ -2,6 +2,11 @@
 
 Plantilla de servidor backend diseñada para desplegarse como contenedor en AWS (ECS Fargate, App Runner o EC2), conectarse a **Amazon RDS (MySQL)** mediante **Spring Data JPA / Hibernate** y autenticar peticiones usando JWTs de **Amazon Cognito** como OAuth2 Resource Server.
 
+Made by:
+Calderon Rivera Mario Alberto
+Piña Ramirez Leo Yeudiel
+
+
 ## Stack incluido
 
 - **Java 21 (LTS)** + **Spring Boot 3.4.4** + **Maven**
