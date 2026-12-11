@@ -17,9 +17,9 @@ public class OpenApiConfig {
     public OpenAPI customOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("Hackathon AWS Backend API")
+                        .title("Radar de Fugas Silenciosas — Backend API")
                         .version("v1")
-                        .description("API REST en Spring Boot con JPA/Hibernate y autenticacion JWT via AWS Cognito"))
+                        .description("Plataforma de Inteligencia de Datos Operativos sobre AWS (S3, Glue/Athena, Bedrock y Cognito)"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH_SCHEME))
                 .components(new Components()
                         .addSecuritySchemes(BEARER_AUTH_SCHEME, new SecurityScheme()

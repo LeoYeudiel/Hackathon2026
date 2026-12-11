@@ -22,6 +22,7 @@ public class AwsS3Properties {
             "application/msword",
             "application/vnd.openxmlformats-officedocument.",
             "application/vnd.ms-excel",
+            "application/json",
             "text/plain",
             "text/csv",
             "application/zip"));

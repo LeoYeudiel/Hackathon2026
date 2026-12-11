@@ -22,13 +22,13 @@ export const routes: Routes = [
         path: 'login',
         loadComponent: () =>
           import('./features/auth/login/login.component').then((m) => m.LoginComponent),
-        title: 'Iniciar sesión | Hackathon AWS',
+        title: 'Iniciar sesión | Radar de Fugas',
       },
       {
         path: 'register',
         loadComponent: () =>
           import('./features/auth/register/register.component').then((m) => m.RegisterComponent),
-        title: 'Crear cuenta | Hackathon AWS',
+        title: 'Crear cuenta | Radar de Fugas',
       },
       {
         path: 'forgot-password',
@@ -36,7 +36,7 @@ export const routes: Routes = [
           import('./features/auth/forgot-password/forgot-password.component').then(
             (m) => m.ForgotPasswordComponent,
           ),
-        title: 'Recuperar contraseña | Hackathon AWS',
+        title: 'Recuperar contraseña | Radar de Fugas',
       },
     ],
   },
@@ -47,14 +47,22 @@ export const routes: Routes = [
     children: [
       {
         path: '',
-        redirectTo: 'users',
+        redirectTo: 'radar',
         pathMatch: 'full',
+      },
+      {
+        path: 'radar',
+        loadComponent: () =>
+          import('./features/radar/radar-dashboard.component').then(
+            (m) => m.RadarDashboardComponent,
+          ),
+        title: 'Radar de Fugas Silenciosas | AWS',
       },
       {
         path: 'users',
         loadComponent: () =>
           import('./features/users/users.component').then((m) => m.UsersComponent),
-        title: 'Usuarios | Hackathon AWS',
+        title: 'Usuarios | Radar de Fugas',
       },
       {
         path: 'finance',
@@ -62,13 +70,13 @@ export const routes: Routes = [
           import('./features/finance/finance-dashboard.component').then(
             (m) => m.FinanceDashboardComponent,
           ),
-        title: 'Estadísticas Financieras | Hackathon AWS',
+        title: 'Estadísticas Financieras | Radar de Fugas',
       },
       {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile.component').then((m) => m.ProfileComponent),
-        title: 'Mi Perfil | Hackathon AWS',
+        title: 'Mi Perfil | Radar de Fugas',
       },
     ],
   },

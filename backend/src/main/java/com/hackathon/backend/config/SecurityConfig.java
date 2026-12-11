@@ -25,14 +25,17 @@ public class SecurityConfig {
     private final CognitoJwtAuthenticationConverter cognitoJwtAuthenticationConverter;
     private final List<String> allowedOrigins;
     private final boolean h2ConsoleEnabled;
+    private final boolean allowAnonymousRadarLocal;
 
     public SecurityConfig(
             CognitoJwtAuthenticationConverter cognitoJwtAuthenticationConverter,
             @Value("${app.cors.allowed-origins:http://localhost:3000}") List<String> allowedOrigins,
-            @Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled) {
+            @Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled,
+            @Value("${app.aws.radar.allow-anonymous-local:false}") boolean allowAnonymousRadarLocal) {
         this.cognitoJwtAuthenticationConverter = cognitoJwtAuthenticationConverter;
         this.allowedOrigins = allowedOrigins;
         this.h2ConsoleEnabled = h2ConsoleEnabled;
+        this.allowAnonymousRadarLocal = allowAnonymousRadarLocal;
     }
 
     @Bean
@@ -54,6 +57,9 @@ public class SecurityConfig {
                             .permitAll();
                     if (h2ConsoleEnabled) {
                         auth.requestMatchers("/h2-console/**").permitAll();
+                    }
+                    if (allowAnonymousRadarLocal) {
+                        auth.requestMatchers("/api/radar/**").permitAll();
                     }
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
                     auth.requestMatchers("/api/**").authenticated();
