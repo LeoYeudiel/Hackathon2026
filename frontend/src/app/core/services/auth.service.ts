@@ -1,5 +1,16 @@
 import { computed, Injectable, signal } from '@angular/core';
-import { delay, Observable, of, tap } from 'rxjs';
+import { Amplify } from 'aws-amplify';
+import {
+  confirmResetPassword,
+  confirmSignIn,
+  fetchAuthSession,
+  resetPassword,
+  signIn,
+  signOut,
+  signUp,
+} from 'aws-amplify/auth';
+import { catchError, from, map, Observable, of } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import {
   AuthActionResult,
   AuthUserProfile,
@@ -10,7 +21,10 @@ import {
   RegisterRequest,
 } from '../models/auth.models';
 
+
+
 const STORAGE_KEY = 'auth_user';
+const TOKEN_KEY = 'access_token';
 
 const INITIAL_ACTIVITY: ProfileActivityItem[] = [
   {
@@ -85,11 +99,6 @@ const INITIAL_ACTIVITY: ProfileActivityItem[] = [
   },
 ];
 
-/**
- * Servicio de autenticacion desacoplado.
- * Actualmente simula respuestas asincronas y sesion local para validar los flujos de UI.
- * Para produccion con AWS, conectar estos metodos con AWS Amplify Auth o Cognito Identity Provider.
- */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly currentUserSignal = signal<AuthUserProfile | null>(this.loadStoredUser());
@@ -99,45 +108,144 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.currentUserSignal() !== null);
   readonly recentActivity = this.recentActivitySignal.asReadonly();
 
+  constructor() {
+    // Aquí se inicializa Amplify con los IDs de tus archivos environment.ts / environment.prod.ts
+    if (environment.cognito?.userPoolId && environment.cognito?.userPoolClientId) {
+      Amplify.configure({
+        Auth: {
+          Cognito: {
+            userPoolId: environment.cognito.userPoolId,
+            userPoolClientId: environment.cognito.userPoolClientId,
+          },
+        },
+      });
+    }
+  }
+
   login(request: LoginRequest): Observable<AuthActionResult> {
-    // TODO: Integrar signIn() de AWS Amplify / Cognito y almacenar JWT para llamadas a environment.apiUrl
-    return of({
-      success: true,
-      message: `Bienvenido de nuevo (${request.email}). Listo para conectar con AWS Cognito.`,
-    }).pipe(
-      delay(600),
-      tap((result) => {
-        if (result.success) {
-          const profile = this.buildProfileFromEmail(request.email);
-          this.currentUserSignal.set(profile);
-          this.saveStoredUser(profile, request.rememberMe);
-        }
+    return from(this.executeCognitoLogin(request)).pipe(
+      map((message) => ({
+        success: true,
+        message,
+      })),
+      catchError((err: unknown) => {
+        const errorMessage =
+          err instanceof Error ? err.message : 'Error al iniciar sesión con AWS Cognito.';
+        return of({
+          success: false,
+          message: errorMessage,
+        });
       }),
     );
   }
 
+  private async executeCognitoLogin(request: LoginRequest): Promise<string> {
+    const email = request.email.trim();
+
+    // Si había una sesión abierta previa en Amplify, la cerramos antes de iniciar otra
+    try {
+      await signOut();
+    } catch {
+      // Ignorar si no había sesión previa
+    }
+
+    const { isSignedIn, nextStep } = await signIn({
+      username: email,
+      password: request.password,
+    });
+
+    if (!isSignedIn) {
+      if (nextStep.signInStep === 'CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED') {
+        const confirmResult = await confirmSignIn({
+          challengeResponse: request.password,
+        });
+        if (!confirmResult.isSignedIn) {
+          throw new Error('No se pudo confirmar la contraseña nueva.');
+        }
+      } else {
+        throw new Error(`Paso adicional requerido por Cognito: ${nextStep.signInStep}`);
+      }
+    }
+
+    // Obtenemos el JWT real de Cognito
+    const session = await fetchAuthSession();
+    const accessToken = session.tokens?.accessToken?.toString();
+
+    if (!accessToken) {
+      throw new Error('Cognito no devolvió un access_token válido.');
+    }
+
+    // Guardamos el token para que auth-token.interceptor.ts lo envíe al backend Spring Boot
+    window.localStorage?.setItem(TOKEN_KEY, accessToken);
+
+    const profile = this.buildProfileFromEmail(email);
+    this.currentUserSignal.set(profile);
+    this.saveStoredUser(profile, request.rememberMe);
+
+    return `Bienvenido de nuevo (${email}). Sesión autenticada con AWS Cognito.`;
+  }
+
   register(request: RegisterRequest): Observable<AuthActionResult> {
-    // TODO: Integrar signUp() de AWS Amplify / Cognito para enviar codigo de verificacion al correo
-    return of({
-      success: true,
-      message: `Cuenta creada para ${request.email}. Revisa tu correo para confirmar tu registro.`,
-    }).pipe(delay(600));
+    return from(
+      signUp({
+        username: request.email.trim(),
+        password: request.password,
+        options: {
+          userAttributes: {
+            email: request.email.trim(),
+          },
+        },
+      }),
+    ).pipe(
+      map(() => ({
+        success: true,
+        message: `Cuenta creada para ${request.email}. Revisa tu correo para confirmar tu registro.`,
+      })),
+      catchError((err: unknown) =>
+        of({
+          success: false,
+          message: err instanceof Error ? err.message : 'No se pudo crear la cuenta en Cognito.',
+        }),
+      ),
+    );
   }
 
   requestPasswordReset(request: ForgotPasswordRequest): Observable<AuthActionResult> {
-    // TODO: Integrar resetPassword() de AWS Amplify / Cognito
-    return of({
-      success: true,
-      message: `Hemos enviado un codigo de verificacion a ${request.email}.`,
-    }).pipe(delay(600));
+    return from(resetPassword({ username: request.email.trim() })).pipe(
+      map(() => ({
+        success: true,
+        message: `Hemos enviado un código de verificación a ${request.email}.`,
+      })),
+      catchError((err: unknown) =>
+        of({
+          success: false,
+          message:
+            err instanceof Error ? err.message : 'No se pudo solicitar el cambio de contraseña.',
+        }),
+      ),
+    );
   }
 
   confirmPasswordReset(request: ConfirmResetPasswordRequest): Observable<AuthActionResult> {
-    // TODO: Integrar confirmResetPassword() de AWS Amplify / Cognito con request.code y request.newPassword
-    return of({
-      success: true,
-      message: `Contrasena actualizada para ${request.email}. Ya puedes iniciar sesion.`,
-    }).pipe(delay(600));
+    return from(
+      confirmResetPassword({
+        username: request.email.trim(),
+        confirmationCode: request.code.trim(),
+        newPassword: request.newPassword,
+      }),
+    ).pipe(
+      map(() => ({
+        success: true,
+        message: `Contraseña actualizada para ${request.email}. Ya puedes iniciar sesión.`,
+      })),
+      catchError((err: unknown) =>
+        of({
+          success: false,
+          message:
+            err instanceof Error ? err.message : 'Código inválido o error al actualizar contraseña.',
+        }),
+      ),
+    );
   }
 
   updateProfile(patch: Partial<AuthUserProfile>): AuthUserProfile {
@@ -150,9 +258,11 @@ export class AuthService {
 
   logout(): void {
     this.currentUserSignal.set(null);
+    signOut().catch(() => { });
     try {
       window.localStorage?.removeItem(STORAGE_KEY);
       window.sessionStorage?.removeItem(STORAGE_KEY);
+      window.localStorage?.removeItem(TOKEN_KEY);
     } catch {
       // Ignora errores si el almacenamiento está restringido
     }
