@@ -93,7 +93,7 @@ public class AwsRadarProperties {
     public static class BedrockProperties {
         private boolean enabled = false;
         private String region = "us-east-1";
-        private String modelId = "us.anthropic.claude-3-5-sonnet-20241022-v2:0";
+        private String modelId = "anthropic.claude-haiku-5-5";
         private int maxTokens = 1400;
 
         public boolean isEnabled() {
