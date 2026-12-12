@@ -3,8 +3,8 @@ export const environment = {
   apiUrl: 'http://localhost:8081/api',
   cognito: {
     region: 'us-east-1',
-    userPoolId: '',
-    userPoolClientId: '',
+    userPoolId: 'us-east-2_trFQhGx0Q',
+    userPoolClientId: '16mlsltfoku7btvf1dbonchqtd',
   },
   storage: {
     basePath: '/storage',
