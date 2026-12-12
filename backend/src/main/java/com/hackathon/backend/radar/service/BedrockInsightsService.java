@@ -7,6 +7,7 @@ import com.hackathon.backend.config.AwsRadarProperties;
 import com.hackathon.backend.radar.dto.ExecutiveFinding;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -54,19 +55,11 @@ public class BedrockInsightsService {
             String prompt = buildPrompt(deterministicFindings, statisticalEvidenceSummary);
             AwsRadarProperties.BedrockProperties bedrock = radarProperties.getBedrock();
 
-            ConverseRequest request = ConverseRequest.builder()
-                    .modelId(bedrock.getModelId())
-                    .messages(Message.builder()
-                            .role(ConversationRole.USER)
-                            .content(ContentBlock.fromText(prompt))
-                            .build())
-                    .inferenceConfig(InferenceConfiguration.builder()
-                            .maxTokens(bedrock.getMaxTokens())
-                            .temperature(0.2f)
-                            .build())
-                    .build();
-
-            ConverseResponse response = bedrockRuntimeClient.converse(request);
+            ConverseResponse response = invokeWithInferenceProfileFallback(
+                    bedrock.getModelId(),
+                    bedrock.getRegion(),
+                    prompt,
+                    bedrock.getMaxTokens());
             String text = extractResponseText(response);
             Optional<List<ExecutiveFinding>> parsed = parseFindingsFromJson(text, deterministicFindings);
             if (parsed.isPresent() && !parsed.get().isEmpty()) {
@@ -79,6 +72,76 @@ public class BedrockInsightsService {
                     radarProperties.getBedrock().getModelId(), ex.getMessage());
             return new BedrockGenerationResult(false, deterministicFindings);
         }
+    }
+
+    private ConverseResponse invokeWithInferenceProfileFallback(
+            String modelId,
+            String region,
+            String prompt,
+            int maxTokens) {
+        try {
+            return invokeConverse(modelId, prompt, maxTokens);
+        } catch (SdkException ex) {
+            if (!requiresInferenceProfile(ex) || hasProfilePrefix(modelId)) {
+                throw ex;
+            }
+            String regionalProfileId = resolveRegionalPrefix(region) + "." + modelId.trim();
+            log.info("Bedrock requiere inference profile para {}; reintentando con {}", modelId, regionalProfileId);
+            try {
+                return invokeConverse(regionalProfileId, prompt, maxTokens);
+            } catch (SdkException retryEx) {
+                String globalProfileId = "global." + modelId.trim();
+                if (requiresInferenceProfile(retryEx) && !regionalProfileId.equals(globalProfileId)) {
+                    log.info("Reintentando con perfil global {}", globalProfileId);
+                    return invokeConverse(globalProfileId, prompt, maxTokens);
+                }
+                throw retryEx;
+            }
+        }
+    }
+
+    private ConverseResponse invokeConverse(String modelId, String prompt, int maxTokens) {
+        ConverseRequest request = ConverseRequest.builder()
+                .modelId(modelId)
+                .messages(Message.builder()
+                        .role(ConversationRole.USER)
+                        .content(ContentBlock.fromText(prompt))
+                        .build())
+                .inferenceConfig(InferenceConfiguration.builder()
+                        .maxTokens(maxTokens)
+                        .temperature(0.2f)
+                        .build())
+                .build();
+        return bedrockRuntimeClient.converse(request);
+    }
+
+    private boolean requiresInferenceProfile(SdkException ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase(Locale.ROOT) : "";
+        return msg.contains("inference profile") || msg.contains("on-demand throughput");
+    }
+
+    private boolean hasProfilePrefix(String modelId) {
+        if (modelId == null) {
+            return false;
+        }
+        String lower = modelId.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("us.")
+                || lower.startsWith("eu.")
+                || lower.startsWith("ap.")
+                || lower.startsWith("apac.")
+                || lower.startsWith("global.")
+                || lower.startsWith("arn:");
+    }
+
+    private String resolveRegionalPrefix(String region) {
+        String r = region != null ? region.trim().toLowerCase(Locale.ROOT) : "us-east-1";
+        if (r.startsWith("eu-")) {
+            return "eu";
+        }
+        if (r.startsWith("ap-")) {
+            return "apac";
+        }
+        return "us";
     }
 
     private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary) {

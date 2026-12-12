@@ -28,7 +28,7 @@ describe('RadarDashboardComponent', () => {
         athenaEnabled: false,
         athenaDatabase: 'radar_fugas_db',
         bedrockEnabled: false,
-        bedrockModelId: 'us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+        bedrockModelId: 'anthropic.claude-haiku-5-5',
         activeEngineLabel: 'Motor Analítico Local (Listo para conectar AWS)',
       },
       sources: [],
@@ -66,7 +66,7 @@ describe('RadarDashboardComponent', () => {
         athenaEnabled: false,
         athenaDatabase: 'radar_fugas_db',
         bedrockEnabled: false,
-        bedrockModelId: 'us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+        bedrockModelId: 'anthropic.claude-haiku-5-5',
         activeEngineLabel: 'Motor Analítico Local',
       },
       kpis: {
