@@ -23,3 +23,5 @@ app:
       region: us-east-1
       bucket: hackathon-test-bucket
       presigned-url-expiration-minutes: 10
+    radar:
+      use-compact-sample-data: true

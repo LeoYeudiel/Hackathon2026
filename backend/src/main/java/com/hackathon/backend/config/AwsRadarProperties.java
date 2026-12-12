@@ -7,6 +7,8 @@ public class AwsRadarProperties {
 
     private boolean allowAnonymousLocal = false;
     private boolean s3IngestionEnabled = false;
+    private String sampleDataDir = "../sample-data";
+    private boolean useCompactSampleData = false;
     private AthenaProperties athena = new AthenaProperties();
     private BedrockProperties bedrock = new BedrockProperties();
 
@@ -24,6 +26,22 @@ public class AwsRadarProperties {
 
     public void setS3IngestionEnabled(boolean s3IngestionEnabled) {
         this.s3IngestionEnabled = s3IngestionEnabled;
+    }
+
+    public String getSampleDataDir() {
+        return sampleDataDir;
+    }
+
+    public void setSampleDataDir(String sampleDataDir) {
+        this.sampleDataDir = sampleDataDir;
+    }
+
+    public boolean isUseCompactSampleData() {
+        return useCompactSampleData;
+    }
+
+    public void setUseCompactSampleData(boolean useCompactSampleData) {
+        this.useCompactSampleData = useCompactSampleData;
     }
 
     public AthenaProperties getAthena() {
@@ -44,7 +62,7 @@ public class AwsRadarProperties {
 
     public static class AthenaProperties {
         private boolean enabled = false;
-        private String database = "radar_fugas_db";
+        private String database = "cloud_finops_radar_db";
         private String workgroup = "primary";
         private String outputLocation = "";
         private int timeoutSeconds = 20;
@@ -93,7 +111,7 @@ public class AwsRadarProperties {
     public static class BedrockProperties {
         private boolean enabled = false;
         private String region = "us-east-1";
-        private String modelId = "anthropic.claude-haiku-5-5";
+        private String modelId = "us.anthropic.claude-3-5-haiku-20241022-v1:0";
         private int maxTokens = 1400;
 
         public boolean isEnabled() {

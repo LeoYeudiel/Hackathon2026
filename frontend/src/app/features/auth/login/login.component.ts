@@ -63,4 +63,14 @@ export class LoginComponent {
           }),
       });
   }
+
+  loginDemo(): void {
+    this.statusMessage.set(null);
+    const typedEmail = this.form.controls.email.value.trim();
+    const result = this.authService.loginDemo(typedEmail || 'finops.demo@hackathon.aws');
+    this.statusMessage.set(result);
+    if (result.success) {
+      void this.router.navigate(['/app/radar']);
+    }
+  }
 }

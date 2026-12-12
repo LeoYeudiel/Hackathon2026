@@ -10,7 +10,9 @@ import com.hackathon.backend.radar.service.RadarSampleDataService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,7 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/radar")
-@Tag(name = "Radar de Fugas Silenciosas", description = "Ingesta multi-fuente, cruce S3/Glue/Athena y hallazgos con Amazon Bedrock")
+@Tag(name = "Radar FinOps AWS", description = "Ingesta multi-fuente (10 fuentes cloud), streaming 1M+ registros, Athena y Bedrock")
 public class RadarController {
 
     private final RadarCorrelationService correlationService;
@@ -43,7 +45,7 @@ public class RadarController {
     }
 
     @GetMapping("/status")
-    @Operation(summary = "Estado del pipeline Radar y fuentes cargadas")
+    @Operation(summary = "Estado del pipeline Radar FinOps y las 10 fuentes AWS")
     public RadarStatusResponse getStatus(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
@@ -51,23 +53,26 @@ public class RadarController {
     }
 
     @PostMapping(value = "/sources/{sourceType}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Subir una de las 3 fuentes operativas (CSV o JSON)")
+    @Operation(summary = "Subir una de las 10 fuentes FinOps AWS (CSV o JSON/NDJSON)")
     public ResponseEntity<SourceUploadSummary> uploadSource(
             @PathVariable DataSourceType sourceType,
             @RequestPart("file") MultipartFile file,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) throws IOException {
-        SourceUploadSummary summary = correlationService.uploadSource(
-                sourceType,
-                file.getOriginalFilename(),
-                file.getContentType(),
-                file.getBytes(),
-                resolveWorkspaceId(jwt, workspaceHeader));
-        return ResponseEntity.status(HttpStatus.CREATED).body(summary);
+        try (InputStream stream = file.getInputStream()) {
+            SourceUploadSummary summary = correlationService.uploadSource(
+                    sourceType,
+                    file.getOriginalFilename(),
+                    file.getContentType(),
+                    stream,
+                    file.getSize(),
+                    resolveWorkspaceId(jwt, workspaceHeader));
+            return ResponseEntity.status(HttpStatus.CREATED).body(summary);
+        }
     }
 
     @PostMapping("/demo/load")
-    @Operation(summary = "Cargar los 3 datasets de ejemplo y ejecutar análisis cruzado")
+    @Operation(summary = "Cargar las 10 fuentes de ejemplo (hasta 1M registros) y detectar anomalías FinOps")
     public RadarAnalysisResponse loadDemoAndAnalyze(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
@@ -75,19 +80,20 @@ public class RadarController {
     }
 
     @GetMapping("/demo/download/{sourceType}")
-    @Operation(summary = "Descargar dataset de ejemplo (CSV o JSON) para pruebas")
-    public ResponseEntity<byte[]> downloadSampleFile(@PathVariable DataSourceType sourceType) {
-        var sample = sampleDataService.loadSampleFile(sourceType);
+    @Operation(summary = "Descargar dataset de ejemplo FinOps en streaming")
+    public ResponseEntity<InputStreamResource> downloadSampleFile(@PathVariable DataSourceType sourceType) {
+        var sample = sampleDataService.openSampleStream(sourceType);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(sample.contentType()));
+        headers.setContentLength(sample.sizeBytes());
         headers.setContentDisposition(ContentDisposition.attachment()
                 .filename(sample.fileName(), StandardCharsets.UTF_8)
                 .build());
-        return new ResponseEntity<>(sample.bytes(), headers, HttpStatus.OK);
+        return new ResponseEntity<>(new InputStreamResource(sample.inputStream()), headers, HttpStatus.OK);
     }
 
     @PostMapping("/analyze")
-    @Operation(summary = "Ejecutar cruce multi-fuente y generar Top 3 hallazgos ejecutivos")
+    @Operation(summary = "Ejecutar análisis FinOps multi-fuente y generar Top 3 hallazgos ejecutivos")
     public RadarAnalysisResponse analyze(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
@@ -95,7 +101,7 @@ public class RadarController {
     }
 
     @GetMapping("/analysis/latest")
-    @Operation(summary = "Obtener el último análisis ejecutado")
+    @Operation(summary = "Obtener el último análisis FinOps ejecutado")
     public RadarAnalysisResponse getLatestAnalysis(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {

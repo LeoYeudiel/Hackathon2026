@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   BarController,
   BarElement,
@@ -22,8 +23,12 @@ import {
   PointElement,
   Tooltip,
 } from 'chart.js';
-import { ThemeService } from '../../core/services/theme.service';
-import { ExpenseCategory, IncomeFrequency } from './models/finance.model';
+import { AccentChartPalette, ThemeService } from '../../core/services/theme.service';
+import {
+  BudgetAllocationFrequency,
+  CloudEnvironment,
+  CloudServiceCategory,
+} from './models/finance.model';
 import { FinanceService } from './services/finance.service';
 
 Chart.register(
@@ -42,7 +47,7 @@ Chart.register(
 @Component({
   selector: 'app-finance-dashboard',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './finance-dashboard.component.html',
 })
 export class FinanceDashboardComponent implements OnDestroy {
@@ -59,23 +64,26 @@ export class FinanceDashboardComponent implements OnDestroy {
   private comparisonChart: Chart<'bar'> | null = null;
 
   readonly selectedRange = signal<6 | 12>(12);
-  readonly selectedCategory = signal<'Todas' | ExpenseCategory>('Todas');
-  readonly showExpenseForm = signal(false);
-  readonly incomeMode = signal<'manual' | 'scheduled'>('manual');
-  readonly incomeFeedback = signal<string | null>(null);
+  readonly selectedCategory = signal<'Todas' | CloudServiceCategory>('Todas');
+  readonly showSpendForm = signal(false);
+  readonly budgetMode = signal<'manual' | 'scheduled'>('manual');
+  readonly budgetFeedback = signal<string | null>(null);
 
-  readonly categories: ExpenseCategory[] = [
-    'Vivienda',
-    'Alimentación',
-    'Transporte',
-    'Servicios',
-    'Salud',
-    'Entretenimiento',
-    'Educación',
-    'Suscripciones',
+  readonly categories: CloudServiceCategory[] = [
+    'EC2 Compute',
+    'RDS Databases',
+    'EBS Storage',
+    'S3 Storage',
+    'NAT & Network',
+    'ELB & EIP',
+    'AWS Lambda',
+    'CloudWatch Logs',
+    'Amazon Bedrock',
+    'Soporte & Otros',
   ];
 
-  readonly frequencies: IncomeFrequency[] = ['Semanal', 'Quincenal', 'Mensual'];
+  readonly environments: CloudEnvironment[] = ['prod', 'staging', 'dev', 'shared'];
+  readonly frequencies: BudgetAllocationFrequency[] = ['Mensual', 'Trimestral', 'Anual'];
 
   readonly visibleStats = computed(() => {
     const all = this.financeService.monthlyStats();
@@ -83,33 +91,48 @@ export class FinanceDashboardComponent implements OnDestroy {
     return all.slice(-range);
   });
 
-  readonly filteredExpenses = computed(() => {
+  readonly filteredSpendItems = computed(() => {
     const category = this.selectedCategory();
-    const list = this.financeService.expenses();
+    const list = this.financeService.cloudSpendItems();
     return category === 'Todas'
       ? list
       : list.filter((item) => item.category === category);
   });
 
-  readonly expenseForm = this.fb.nonNullable.group({
+  readonly spendForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
-    category: ['Alimentación' as ExpenseCategory, [Validators.required]],
-    amount: [0, [Validators.required, Validators.min(1)]],
+    category: ['EC2 Compute' as CloudServiceCategory, [Validators.required]],
+    environment: ['dev' as CloudEnvironment, [Validators.required]],
+    amountUsd: [0, [Validators.required, Validators.min(1)]],
   });
 
-  readonly manualIncomeForm = this.fb.nonNullable.group({
+  readonly manualAllocationForm = this.fb.nonNullable.group({
     source: ['', [Validators.required, Validators.minLength(2)]],
-    amount: [0, [Validators.required, Validators.min(1)]],
+    amountUsd: [0, [Validators.required, Validators.min(1)]],
   });
 
-  readonly scheduledIncomeForm = this.fb.nonNullable.group({
-    enabled: [this.financeService.scheduledIncome().enabled],
-    source: [this.financeService.scheduledIncome().source, [Validators.required, Validators.minLength(2)]],
-    amount: [this.financeService.scheduledIncome().amount, [Validators.required, Validators.min(1)]],
-    frequency: [this.financeService.scheduledIncome().frequency],
-    nextDepositDay: [
-      this.financeService.scheduledIncome().nextDepositDay,
+  readonly scheduledBudgetForm = this.fb.nonNullable.group({
+    enabled: [this.financeService.scheduledBudget().enabled],
+    costCenter: [
+      this.financeService.scheduledBudget().costCenter,
+      [Validators.required, Validators.minLength(2)],
+    ],
+    amountUsd: [
+      this.financeService.scheduledBudget().amountUsd,
+      [Validators.required, Validators.min(1)],
+    ],
+    frequency: [this.financeService.scheduledBudget().frequency],
+    nextResetDay: [
+      this.financeService.scheduledBudget().nextResetDay,
       [Validators.required, Validators.min(1), Validators.max(28)],
+    ],
+    warningThresholdPct: [
+      this.financeService.scheduledBudget().warningThresholdPct,
+      [Validators.required, Validators.min(50), Validators.max(99)],
+    ],
+    criticalThresholdPct: [
+      this.financeService.scheduledBudget().criticalThresholdPct,
+      [Validators.required, Validators.min(70), Validators.max(150)],
     ],
   });
 
@@ -120,12 +143,13 @@ export class FinanceDashboardComponent implements OnDestroy {
       const stats = this.visibleStats();
       const allStats = this.financeService.monthlyStats();
       const dark = this.themeService.isDark();
+      const palette = this.themeService.accentPalette();
 
       if (budgetEl) {
-        this.renderBudgetLineChart(budgetEl, stats, dark);
+        this.renderBudgetLineChart(budgetEl, stats, dark, palette);
       }
       if (comparisonEl) {
-        this.renderComparisonBarChart(comparisonEl, allStats, dark);
+        this.renderComparisonBarChart(comparisonEl, allStats, dark, palette);
       }
     });
   }
@@ -140,86 +164,97 @@ export class FinanceDashboardComponent implements OnDestroy {
   }
 
   onCategoryFilterChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as 'Todas' | ExpenseCategory;
+    const value = (event.target as HTMLSelectElement).value as 'Todas' | CloudServiceCategory;
     this.selectedCategory.set(value);
   }
 
-  toggleExpenseForm(): void {
-    this.showExpenseForm.update((open) => !open);
+  toggleSpendForm(): void {
+    this.showSpendForm.update((open) => !open);
   }
 
-  submitExpense(): void {
-    if (this.expenseForm.invalid) {
-      this.expenseForm.markAllAsTouched();
+  submitSpend(): void {
+    if (this.spendForm.invalid) {
+      this.spendForm.markAllAsTouched();
       return;
     }
-    const { name, category, amount } = this.expenseForm.getRawValue();
-    this.financeService.addExpense(name, category, Number(amount));
-    this.expenseForm.reset({ name: '', category: 'Alimentación', amount: 0 });
-    this.showExpenseForm.set(false);
-  }
-
-  removeExpense(id: number): void {
-    this.financeService.deleteExpense(id);
-  }
-
-  submitManualIncome(): void {
-    this.incomeFeedback.set(null);
-    if (this.manualIncomeForm.invalid) {
-      this.manualIncomeForm.markAllAsTouched();
-      return;
-    }
-    const { source, amount } = this.manualIncomeForm.getRawValue();
-    this.financeService.addManualIncome(source, Number(amount));
-    this.manualIncomeForm.reset({ source: '', amount: 0 });
-    this.incomeFeedback.set(
-      `Se agregaron ${this.formatCurrency(Number(amount))} de "${source.trim()}" al budget disponible.`,
-    );
-  }
-
-  submitScheduledIncome(): void {
-    this.incomeFeedback.set(null);
-    if (this.scheduledIncomeForm.invalid) {
-      this.scheduledIncomeForm.markAllAsTouched();
-      return;
-    }
-    const raw = this.scheduledIncomeForm.getRawValue();
-    this.financeService.saveScheduledIncome({
-      enabled: raw.enabled,
-      source: raw.source.trim(),
-      amount: Number(raw.amount),
-      frequency: raw.frequency,
-      nextDepositDay: Number(raw.nextDepositDay),
+    const { name, category, environment, amountUsd } = this.spendForm.getRawValue();
+    this.financeService.addCloudSpend(name, category, environment, Number(amountUsd));
+    this.spendForm.reset({
+      name: '',
+      category: 'EC2 Compute',
+      environment: 'dev',
+      amountUsd: 0,
     });
-    this.incomeFeedback.set(
-      raw.enabled
-        ? `Ingreso programado (${raw.frequency}) por ${this.formatCurrency(Number(raw.amount))} guardado.`
-        : 'Ingreso programado pausado.',
+    this.showSpendForm.set(false);
+  }
+
+  removeSpend(id: number): void {
+    this.financeService.deleteCloudSpend(id);
+  }
+
+  submitManualAllocation(): void {
+    this.budgetFeedback.set(null);
+    if (this.manualAllocationForm.invalid) {
+      this.manualAllocationForm.markAllAsTouched();
+      return;
+    }
+    const { source, amountUsd } = this.manualAllocationForm.getRawValue();
+    this.financeService.addManualAllocation(source, Number(amountUsd));
+    this.manualAllocationForm.reset({ source: '', amountUsd: 0 });
+    this.budgetFeedback.set(
+      `Se sumaron ${this.formatUsd(Number(amountUsd))} de "${source.trim()}" al presupuesto Cloud.`,
     );
   }
 
-  formatCurrency(value: number): string {
-    return new Intl.NumberFormat('es-MX', {
+  submitScheduledBudget(): void {
+    this.budgetFeedback.set(null);
+    if (this.scheduledBudgetForm.invalid) {
+      this.scheduledBudgetForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.scheduledBudgetForm.getRawValue();
+    const warning = Number(raw.warningThresholdPct);
+    const critical = Math.max(warning + 5, Number(raw.criticalThresholdPct));
+
+    this.financeService.saveScheduledBudget({
+      enabled: raw.enabled,
+      costCenter: raw.costCenter.trim(),
+      amountUsd: Number(raw.amountUsd),
+      frequency: raw.frequency,
+      nextResetDay: Number(raw.nextResetDay),
+      warningThresholdPct: warning,
+      criticalThresholdPct: critical,
+    });
+    this.budgetFeedback.set(
+      raw.enabled
+        ? `Presupuesto Cloud (${raw.frequency}) fijado en ${this.formatUsd(Number(raw.amountUsd))} con alertas al ${warning}% / ${critical}%.`
+        : 'Asignación automática de presupuesto pausada.',
+    );
+  }
+
+  formatUsd(value: number): string {
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'MXN',
+      currency: 'USD',
       maximumFractionDigits: 0,
     }).format(value);
   }
 
-  categoryBadgeClass(category: ExpenseCategory): string {
+  categoryBadgeClass(category: CloudServiceCategory): string {
     switch (category) {
-      case 'Vivienda':
+      case 'Amazon Bedrock':
+        return 'bg-indigo-500/15 text-indigo-900 border border-indigo-500/25 dark:bg-indigo-400/15 dark:text-indigo-200 dark:border-indigo-400/25';
+      case 'EC2 Compute':
+      case 'RDS Databases':
         return 'bg-emerald-500/15 text-emerald-900 border border-emerald-500/25 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25';
-      case 'Alimentación':
-        return 'bg-lime-500/15 text-lime-900 border border-lime-500/25 dark:bg-lime-400/15 dark:text-lime-200 dark:border-lime-400/25';
-      case 'Servicios':
-        return 'bg-teal-500/15 text-teal-900 border border-teal-500/25 dark:bg-teal-400/15 dark:text-teal-200 dark:border-teal-400/25';
-      case 'Salud':
+      case 'NAT & Network':
+      case 'ELB & EIP':
+        return 'bg-amber-500/15 text-amber-900 border border-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-400/25';
+      case 'CloudWatch Logs':
+      case 'EBS Storage':
         return 'bg-rose-500/15 text-rose-800 border border-rose-500/25 dark:bg-rose-400/15 dark:text-rose-200 dark:border-rose-400/25';
-      case 'Educación':
-        return 'bg-green-500/15 text-green-900 border border-green-500/25 dark:bg-green-400/15 dark:text-green-200 dark:border-green-400/25';
       default:
-        return 'bg-white/50 text-[#2b5243] border border-white/60 dark:bg-white/10 dark:text-[#b2d4c6] dark:border-white/15';
+        return 'bg-teal-500/15 text-teal-900 border border-teal-500/25 dark:bg-teal-400/15 dark:text-teal-200 dark:border-teal-400/25';
     }
   }
 
@@ -227,10 +262,11 @@ export class FinanceDashboardComponent implements OnDestroy {
     canvas: HTMLCanvasElement,
     stats: ReturnType<typeof this.visibleStats>,
     dark: boolean,
+    palette: AccentChartPalette,
   ): void {
     this.budgetChart?.destroy();
 
-    const textColor = dark ? '#b7dcd0' : '#1e4638';
+    const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
 
     this.budgetChart = new Chart(canvas, {
@@ -239,18 +275,37 @@ export class FinanceDashboardComponent implements OnDestroy {
         labels: stats.map((s) => s.month),
         datasets: [
           {
-            label: 'Budget disponible',
-            data: stats.map((s) => s.budgetBalance),
-            borderColor: '#10b981',
-            backgroundColor: dark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.18)',
-            pointBackgroundColor: '#059669',
+            label: 'Presupuesto asignado (USD)',
+            data: stats.map((s) => s.budgetAllocatedUsd),
+            borderColor: palette.primaryHex,
+            backgroundColor: dark ? palette.fillDark : palette.fillLight,
+            pointBackgroundColor: palette.primaryDarkHex,
             pointBorderColor: dark ? '#0b1f18' : '#ffffff',
             pointBorderWidth: 2,
-            pointRadius: 4,
-            pointHoverRadius: 6,
+            pointRadius: 3.5,
             borderWidth: 2.5,
             fill: true,
-            tension: 0.35,
+            tension: 0.3,
+          },
+          {
+            label: 'Gasto Cloud real (USD)',
+            data: stats.map((s) => s.cloudSpendUsd),
+            borderColor: '#f43f5e',
+            backgroundColor: 'transparent',
+            pointBackgroundColor: '#e11d48',
+            pointRadius: 3.5,
+            borderWidth: 2.5,
+            tension: 0.3,
+          },
+          {
+            label: 'Proyección Forecast (USD)',
+            data: stats.map((s) => s.forecastSpendUsd),
+            borderColor: '#f59e0b',
+            backgroundColor: 'transparent',
+            borderDash: [6, 4],
+            pointRadius: 2.5,
+            borderWidth: 2,
+            tension: 0.3,
           },
         ],
       },
@@ -258,12 +313,10 @@ export class FinanceDashboardComponent implements OnDestroy {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: {
-            labels: { color: textColor },
-          },
+          legend: { labels: { color: textColor } },
           tooltip: {
             callbacks: {
-              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatCurrency(Number(ctx.parsed.y))}`,
+              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatUsd(Number(ctx.parsed.y))}`,
             },
           },
         },
@@ -276,7 +329,7 @@ export class FinanceDashboardComponent implements OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (val) => this.formatCurrency(Number(val)),
+              callback: (val) => this.formatUsd(Number(val)),
             },
           },
         },
@@ -288,10 +341,11 @@ export class FinanceDashboardComponent implements OnDestroy {
     canvas: HTMLCanvasElement,
     stats: ReturnType<typeof this.financeService.monthlyStats>,
     dark: boolean,
+    palette: AccentChartPalette,
   ): void {
     this.comparisonChart?.destroy();
 
-    const textColor = dark ? '#b7dcd0' : '#1e4638';
+    const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
 
     this.comparisonChart = new Chart(canvas, {
@@ -300,15 +354,21 @@ export class FinanceDashboardComponent implements OnDestroy {
         labels: stats.map((s) => s.month),
         datasets: [
           {
-            label: 'Ingresos',
-            data: stats.map((s) => s.income),
-            backgroundColor: dark ? '#10b981' : '#059669',
+            label: 'Presupuesto',
+            data: stats.map((s) => s.budgetAllocatedUsd),
+            backgroundColor: dark ? palette.barDark : palette.barLight,
             borderRadius: 6,
           },
           {
-            label: 'Egresos',
-            data: stats.map((s) => s.expenses),
-            backgroundColor: dark ? '#f43f5e' : '#be123c',
+            label: 'Gasto Cloud',
+            data: stats.map((s) => s.cloudSpendUsd),
+            backgroundColor: dark ? 'rgba(56, 189, 248, 0.72)' : 'rgba(2, 132, 199, 0.75)',
+            borderRadius: 6,
+          },
+          {
+            label: 'Fuga detectada',
+            data: stats.map((s) => s.detectedWasteUsd),
+            backgroundColor: dark ? 'rgba(244, 63, 94, 0.85)' : 'rgba(225, 29, 72, 0.82)',
             borderRadius: 6,
           },
         ],
@@ -317,12 +377,10 @@ export class FinanceDashboardComponent implements OnDestroy {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: {
-            labels: { color: textColor },
-          },
+          legend: { labels: { color: textColor } },
           tooltip: {
             callbacks: {
-              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatCurrency(Number(ctx.parsed.y))}`,
+              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatUsd(Number(ctx.parsed.y))}`,
             },
           },
         },
@@ -335,7 +393,7 @@ export class FinanceDashboardComponent implements OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (val) => this.formatCurrency(Number(val)),
+              callback: (val) => this.formatUsd(Number(val)),
             },
           },
         },

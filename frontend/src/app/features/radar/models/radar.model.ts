@@ -1,8 +1,19 @@
-export type DataSourceType = 'INVOICES_CSV' | 'INVENTORY' | 'ENERGY_LOGISTICS_JSON';
+export type DataSourceType =
+  | 'CLOUD_BILLING_CUR'
+  | 'EC2_COMPUTE'
+  | 'RDS_DATABASES'
+  | 'EBS_STORAGE'
+  | 'S3_OBJECTS'
+  | 'VPC_NAT_TRANSFER'
+  | 'ELB_EIP_NETWORK'
+  | 'LAMBDA_SERVERLESS'
+  | 'CLOUDWATCH_LOGS'
+  | 'BEDROCK_GENAI';
 
 export interface SourceUploadSummary {
   sourceType: DataSourceType;
   displayName: string;
+  serviceName: string;
   fileName: string | null;
   s3Key: string | null;
   storedInS3: boolean;
@@ -29,14 +40,17 @@ export interface RadarStatusResponse {
 }
 
 export interface RadarKpis {
-  totalOperationalSpendMxn: number;
-  estimatedLeakageMxn: number;
-  leakagePercentage: number;
-  totalWasteUnits: number;
-  totalDeliveries: number;
-  crossSourceRecordsAnalyzed: number;
+  totalCloudSpendUsd: number;
+  estimatedWasteUsd: number;
+  wastePercentage: number;
+  annualizedSavingsUsd: number;
+  untaggedSpendUsd: number;
+  totalRecordsAnalyzed: number;
+  resourcesEvaluated: number;
   anomaliesDetectedCount: number;
 }
+
+export type FindingRemediationStatus = 'PENDIENTE' | 'EN_PROGRESO' | 'RESUELTO';
 
 export interface ExecutiveFinding {
   rank: number;
@@ -45,62 +59,64 @@ export interface ExecutiveFinding {
   executiveSummary: string;
   rootCause: string;
   recommendation: string;
-  financialImpactMxn: number;
+  financialImpactUsd: number;
+  annualizedSavingsUsd: number;
   deltaPercentage: number;
   sourcesCrossed: string[];
   evidenceSql: string;
   supportingMetrics: Record<string, string>;
 }
 
-export interface ShiftDayChartPoint {
-  label: string;
-  dayOfWeek: string;
-  shift: string;
-  avgInvoiceSpendMxn: number;
-  avgDeliveries: number;
-  avgWasteUnits: number;
+export interface DailySpendPoint {
+  date: string;
+  actualCostUsd: number;
+  baselineCostUsd: number;
+  wasteUsd: number;
   anomalous: boolean;
 }
 
-export interface PlantShiftEfficiencyPoint {
-  label: string;
-  plantId: string;
-  shift: string;
-  avgKwhPerDelivery: number;
-  avgIdleMinutes: number;
-  avgCostPerDeliveryMxn: number;
+export interface ServiceEfficiencyPoint {
+  service: string;
+  environment: string;
+  totalCostUsd: number;
+  wasteCostUsd: number;
+  avgUtilizationPct: number;
+  anomalyCount: number;
   anomalous: boolean;
 }
 
-export interface LeakageCategoryPoint {
+export interface WasteCategoryPoint {
   category: string;
-  amountMxn: number;
+  amountUsd: number;
   sharePercentage: number;
 }
 
-export interface CorrelatedOperationRow {
+export interface CorrelatedCloudRow {
   date: string;
-  dayOfWeek: string;
-  shift: string;
-  plantId: string;
-  supplier: string;
-  invoiceAmountMxn: number;
-  consumedQty: number;
-  wasteQty: number;
-  kwhConsumed: number;
-  deliveriesCompleted: number;
-  idleMinutes: number;
-  costPerDeliveryMxn: number;
-  kwhPerDelivery: number;
+  accountId: string;
+  region: string;
+  environment: string;
+  service: string;
+  resourceId: string;
+  resourceType: string;
+  ownerTag: string;
+  state: string;
+  totalCostUsd: number;
+  estimatedWasteUsd: number;
+  avgCpuPct: number;
+  idleHours: number;
+  requestsCount: number;
+  tokensUsed: number;
+  wasteCategory: string;
   anomalyScore: number;
   anomalous: boolean;
   anomalyReason: string;
 }
 
 export interface RadarChartsData {
-  shiftDayComparison: ShiftDayChartPoint[];
-  plantEfficiency: PlantShiftEfficiencyPoint[];
-  leakageByCategory: LeakageCategoryPoint[];
+  dailySpendTrend: DailySpendPoint[];
+  serviceEfficiency: ServiceEfficiencyPoint[];
+  wasteByCategory: WasteCategoryPoint[];
 }
 
 export interface RadarAnalysisResponse {
@@ -113,6 +129,6 @@ export interface RadarAnalysisResponse {
   kpis: RadarKpis;
   topFindings: ExecutiveFinding[];
   charts: RadarChartsData;
-  correlatedRows: CorrelatedOperationRow[];
+  correlatedRows: CorrelatedCloudRow[];
   sources: SourceUploadSummary[];
 }

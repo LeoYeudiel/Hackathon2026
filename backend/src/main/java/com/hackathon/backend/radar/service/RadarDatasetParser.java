@@ -1,360 +1,347 @@
 package com.hackathon.backend.radar.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hackathon.backend.exception.InvalidFileException;
-import com.hackathon.backend.radar.model.EnergyLogisticsRecord;
-import com.hackathon.backend.radar.model.InventoryRecord;
-import com.hackathon.backend.radar.model.InvoiceRecord;
+import com.hackathon.backend.radar.model.CloudUsageRecord;
+import com.hackathon.backend.radar.model.DataSourceType;
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 
 @Service
 public class RadarDatasetParser {
 
+    private static final int READ_BUFFER_SIZE = 65_536;
     private final ObjectMapper objectMapper;
 
     public RadarDatasetParser(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
-    public List<InvoiceRecord> parseInvoices(byte[] bytes, String fileName) {
-        List<Map<String, String>> rows = parseRows(bytes, fileName);
-        List<InvoiceRecord> records = new ArrayList<>();
-
-        for (int i = 0; i < rows.size(); i++) {
-            Map<String, String> row = rows.get(i);
-            String date = cleanDate(firstNonBlank(row, "date", "fecha"));
-            if (date.isEmpty()) {
-                continue;
-            }
-            String shift = normalizeShift(firstNonBlank(row, "shift", "turno"));
-            String dayOfWeek = deriveDayOfWeek(date, firstNonBlank(row, "day_of_week", "dia_semana", "day"));
-            String plantId = defaultIfBlank(firstNonBlank(row, "plant_id", "planta", "plant"), "Planta Norte");
-            String supplier = defaultIfBlank(firstNonBlank(row, "supplier", "proveedor"), "Proveedor General");
-            String category = defaultIfBlank(firstNonBlank(row, "category", "categoria"), "Insumos");
-            double amount = parseDouble(firstNonBlank(row, "amount_mxn", "monto", "amount", "total"));
-            int units = parseInt(firstNonBlank(row, "units_billed", "unidades", "units"), 100);
-            double unitCost = parseDouble(firstNonBlank(row, "unit_cost_mxn", "costo_unitario", "unit_cost"));
-            if (unitCost <= 0 && units > 0 && amount > 0) {
-                unitCost = round2(amount / units);
-            }
-            String invoiceId = defaultIfBlank(firstNonBlank(row, "invoice_id", "id"), "FAC-" + (i + 1));
-
-            records.add(new InvoiceRecord(
-                    invoiceId,
-                    date,
-                    dayOfWeek,
-                    shift,
-                    plantId,
-                    supplier,
-                    category,
-                    round2(amount),
-                    round2(unitCost),
-                    units));
-        }
-
-        if (records.isEmpty()) {
-            throw new InvalidFileException("No se encontraron registros válidos de facturas en " + fileName);
-        }
-        return records;
-    }
-
-    public List<InventoryRecord> parseInventory(byte[] bytes, String fileName) {
-        List<Map<String, String>> rows = parseRows(bytes, fileName);
-        List<InventoryRecord> records = new ArrayList<>();
-
-        for (int i = 0; i < rows.size(); i++) {
-            Map<String, String> row = rows.get(i);
-            String date = cleanDate(firstNonBlank(row, "date", "fecha"));
-            if (date.isEmpty()) {
-                continue;
-            }
-            String shift = normalizeShift(firstNonBlank(row, "shift", "turno"));
-            String dayOfWeek = deriveDayOfWeek(date, firstNonBlank(row, "day_of_week", "dia_semana", "day"));
-            String plantId = defaultIfBlank(firstNonBlank(row, "plant_id", "planta", "plant"), "Planta Norte");
-            String sku = defaultIfBlank(firstNonBlank(row, "sku", "codigo"), "SKU-GEN");
-            String itemName = defaultIfBlank(firstNonBlank(row, "item_name", "insumo", "producto"), "Insumo Operativo");
-            int consumed = parseInt(firstNonBlank(row, "consumed_qty", "consumido", "consumed"), 0);
-            int waste = parseInt(firstNonBlank(row, "waste_qty", "merma", "waste"), 0);
-            int expected = parseInt(firstNonBlank(row, "expected_qty", "esperado", "expected"), consumed);
-            double unitCost = parseDouble(firstNonBlank(row, "unit_cost_mxn", "costo_unitario", "unit_cost"));
-            String recordId = defaultIfBlank(firstNonBlank(row, "record_id", "id"), "INV-" + (i + 1));
-
-            records.add(new InventoryRecord(
-                    recordId,
-                    date,
-                    dayOfWeek,
-                    shift,
-                    plantId,
-                    sku,
-                    itemName,
-                    consumed,
-                    waste,
-                    expected,
-                    round2(unitCost)));
-        }
-
-        if (records.isEmpty()) {
-            throw new InvalidFileException("No se encontraron registros válidos de inventario en " + fileName);
-        }
-        return records;
-    }
-
-    public List<EnergyLogisticsRecord> parseEnergyLogistics(byte[] bytes, String fileName) {
-        List<Map<String, String>> rows = parseRows(bytes, fileName);
-        List<EnergyLogisticsRecord> records = new ArrayList<>();
-
-        for (int i = 0; i < rows.size(); i++) {
-            Map<String, String> row = rows.get(i);
-            String date = cleanDate(firstNonBlank(row, "date", "fecha"));
-            if (date.isEmpty()) {
-                continue;
-            }
-            String shift = normalizeShift(firstNonBlank(row, "shift", "turno"));
-            String dayOfWeek = deriveDayOfWeek(date, firstNonBlank(row, "day_of_week", "dia_semana", "day"));
-            String plantId = defaultIfBlank(firstNonBlank(row, "plant_id", "planta", "plant"), "Planta Norte");
-            double kwh = parseDouble(firstNonBlank(row, "kwh_consumed", "kwh", "energia_kwh"));
-            int deliveries = parseInt(firstNonBlank(row, "deliveries_completed", "entregas", "deliveries"), 0);
-            int idleMinutes = parseInt(firstNonBlank(row, "idle_minutes", "minutos_ociosos", "idle"), 0);
-            String routeZone = defaultIfBlank(firstNonBlank(row, "route_zone", "zona", "route"), "General");
-            double fuelLiters = parseDouble(firstNonBlank(row, "fuel_liters", "combustible", "fuel"));
-            String logId = defaultIfBlank(firstNonBlank(row, "log_id", "id"), "ENE-" + (i + 1));
-
-            records.add(new EnergyLogisticsRecord(
-                    logId,
-                    date,
-                    dayOfWeek,
-                    shift,
-                    plantId,
-                    round2(kwh),
-                    deliveries,
-                    idleMinutes,
-                    routeZone,
-                    round2(fuelLiters)));
-        }
-
-        if (records.isEmpty()) {
-            throw new InvalidFileException("No se encontraron registros válidos de energía/logística en " + fileName);
-        }
-        return records;
-    }
-
-    private List<Map<String, String>> parseRows(byte[] bytes, String fileName) {
-        if (bytes == null || bytes.length == 0) {
+    public long streamParse(
+            InputStream inputStream,
+            String fileName,
+            DataSourceType sourceType,
+            Consumer<CloudUsageRecord> consumer) {
+        if (inputStream == null) {
             throw new InvalidFileException("El archivo " + fileName + " está vacío.");
         }
-        String text = new String(bytes, StandardCharsets.UTF_8).replace("\uFEFF", "").trim();
-        if (text.isEmpty()) {
-            throw new InvalidFileException("El archivo " + fileName + " no contiene datos.");
-        }
 
-        if (text.startsWith("[") || text.startsWith("{")) {
-            return parseJsonRows(text, fileName);
+        try {
+            BufferedInputStream buffered = new BufferedInputStream(inputStream, READ_BUFFER_SIZE);
+            buffered.mark(4096);
+            int firstChar = peekFirstNonWhitespace(buffered);
+            if (firstChar == -1) {
+                throw new InvalidFileException("El archivo " + fileName + " no contiene datos.");
+            }
+            buffered.reset();
+
+            if (firstChar == '[' || firstChar == '{') {
+                return parseJsonStream(buffered, fileName, sourceType, consumer);
+            }
+            return parseCsvStream(buffered, fileName, sourceType, consumer);
+        } catch (IOException ex) {
+            throw new InvalidFileException("Error al leer el archivo " + fileName + ": " + ex.getMessage());
         }
-        return parseCsvRows(text);
     }
 
-    private List<Map<String, String>> parseJsonRows(String text, String fileName) {
+    private long parseCsvStream(
+            InputStream inputStream,
+            String fileName,
+            DataSourceType sourceType,
+            Consumer<CloudUsageRecord> consumer) throws IOException {
+        BufferedReader reader = new BufferedReader(
+                new InputStreamReader(inputStream, StandardCharsets.UTF_8), READ_BUFFER_SIZE);
+
+        String headerLine = reader.readLine();
+        if (headerLine == null || headerLine.isBlank()) {
+            throw new InvalidFileException("El archivo CSV " + fileName + " no tiene cabeceras.");
+        }
+        if (headerLine.charAt(0) == '\uFEFF') {
+            headerLine = headerLine.substring(1);
+        }
+
+        String[] headers = splitSimpleCsv(headerLine);
+        Map<String, Integer> idxMap = new HashMap<>();
+        for (int i = 0; i < headers.length; i++) {
+            String key = headers[i].trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty()) {
+                idxMap.put(key, i);
+            }
+        }
+
+        int iRecordId = findIndex(idxMap, "record_id", "id");
+        int iDate = findIndex(idxMap, "date", "fecha");
+        int iAccount = findIndex(idxMap, "account_id", "account");
+        int iRegion = findIndex(idxMap, "region");
+        int iEnv = findIndex(idxMap, "environment", "env");
+        int iService = findIndex(idxMap, "service", "servicio");
+        int iResourceId = findIndex(idxMap, "resource_id", "resource");
+        int iResourceType = findIndex(idxMap, "resource_type", "instance_type", "type");
+        int iOwner = findIndex(idxMap, "owner_tag", "owner");
+        int iState = findIndex(idxMap, "state", "status");
+        int iUsageType = findIndex(idxMap, "usage_type");
+        int iUsageQty = findIndex(idxMap, "usage_quantity", "quantity");
+        int iCost = findIndex(idxMap, "cost_usd", "cost", "amount_usd");
+        int iAvgCpu = findIndex(idxMap, "avg_cpu_pct", "cpu_pct");
+        int iP95Cpu = findIndex(idxMap, "p95_cpu_pct");
+        int iAvgMem = findIndex(idxMap, "avg_memory_pct", "memory_pct");
+        int iNetOut = findIndex(idxMap, "network_gb_out", "network_gb");
+        int iRequests = findIndex(idxMap, "requests_count", "invocations_count", "requests");
+        int iErrorRate = findIndex(idxMap, "error_rate_pct");
+        int iIdleHours = findIndex(idxMap, "idle_hours");
+        int iStorageGb = findIndex(idxMap, "storage_gb");
+        int iTokens = findIndex(idxMap, "tokens_used", "tokens");
+        int iAutoStop = findIndex(idxMap, "auto_stop_enabled");
+
+        String[] cols = new String[Math.max(headers.length, 24)];
+        long count = 0;
+        String line;
+        while ((line = reader.readLine()) != null) {
+            if (line.isBlank()) {
+                continue;
+            }
+            int parsedCols = splitCsvIntoBuffer(line, cols);
+            String date = cleanDate(col(cols, parsedCols, iDate));
+            if (date.isEmpty()) {
+                continue;
+            }
+            count++;
+
+            String service = defaultIfBlank(col(cols, parsedCols, iService), sourceType.getServiceName());
+            String ownerRaw = col(cols, parsedCols, iOwner);
+            String ownerTag = ownerRaw.isEmpty() ? "untagged" : ownerRaw;
+
+            CloudUsageRecord record = new CloudUsageRecord(
+                    defaultIfBlank(col(cols, parsedCols, iRecordId), sourceType.name() + "-" + count),
+                    date,
+                    defaultIfBlank(col(cols, parsedCols, iAccount), "acct-prod-01"),
+                    defaultIfBlank(col(cols, parsedCols, iRegion), "us-east-1"),
+                    defaultIfBlank(col(cols, parsedCols, iEnv), "prod").toLowerCase(Locale.ROOT),
+                    service,
+                    defaultIfBlank(col(cols, parsedCols, iResourceId), "res-" + count),
+                    defaultIfBlank(col(cols, parsedCols, iResourceType), "standard"),
+                    ownerTag,
+                    defaultIfBlank(col(cols, parsedCols, iState), "active").toLowerCase(Locale.ROOT),
+                    defaultIfBlank(col(cols, parsedCols, iUsageType), "StandardUsage"),
+                    parseDouble(col(cols, parsedCols, iUsageQty)),
+                    parseDouble(col(cols, parsedCols, iCost)),
+                    parseDouble(col(cols, parsedCols, iAvgCpu)),
+                    parseDouble(col(cols, parsedCols, iP95Cpu)),
+                    parseDouble(col(cols, parsedCols, iAvgMem)),
+                    parseDouble(col(cols, parsedCols, iNetOut)),
+                    parseLong(col(cols, parsedCols, iRequests)),
+                    parseDouble(col(cols, parsedCols, iErrorRate)),
+                    parseInt(col(cols, parsedCols, iIdleHours)),
+                    parseInt(col(cols, parsedCols, iStorageGb)),
+                    parseLong(col(cols, parsedCols, iTokens)),
+                    parseBoolean(col(cols, parsedCols, iAutoStop)));
+
+            consumer.accept(record);
+        }
+
+        if (count == 0) {
+            throw new InvalidFileException("No se encontraron registros válidos en " + fileName);
+        }
+        return count;
+    }
+
+    private long parseJsonStream(
+            InputStream inputStream,
+            String fileName,
+            DataSourceType sourceType,
+            Consumer<CloudUsageRecord> consumer) throws IOException {
+        String text = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8)
+                .replace("\uFEFF", "")
+                .trim();
+
+        long count = 0;
         try {
             JsonNode root = objectMapper.readTree(text);
-            List<JsonNode> nodes = new ArrayList<>();
             if (root.isArray()) {
-                root.forEach(nodes::add);
+                for (JsonNode node : root) {
+                    if (emitJsonNode(node, sourceType, count + 1, consumer)) {
+                        count++;
+                    }
+                }
             } else if (root.isObject() && root.has("records") && root.get("records").isArray()) {
-                root.get("records").forEach(nodes::add);
+                for (JsonNode node : root.get("records")) {
+                    if (emitJsonNode(node, sourceType, count + 1, consumer)) {
+                        count++;
+                    }
+                }
             } else if (root.isObject()) {
-                nodes.add(root);
+                if (emitJsonNode(root, sourceType, 1, consumer)) {
+                    count++;
+                }
             }
-
-            List<Map<String, String>> rows = new ArrayList<>();
-            for (JsonNode node : nodes) {
-                if (!node.isObject()) {
+        } catch (IOException ex) {
+            // Fallback a NDJSON (una línea JSON por registro)
+            String[] lines = text.split("\\r?\\n");
+            for (String line : lines) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
                     continue;
                 }
-                Map<String, Object> rawMap = objectMapper.convertValue(node, new TypeReference<>() {});
-                Map<String, String> normalized = new LinkedHashMap<>();
-                for (Map.Entry<String, Object> entry : rawMap.entrySet()) {
-                    String k = entry.getKey() != null ? entry.getKey().trim().toLowerCase(Locale.ROOT) : "";
-                    String v = entry.getValue() != null ? String.valueOf(entry.getValue()).trim() : "";
-                    if (!k.isEmpty()) {
-                        normalized.put(k, v);
-                    }
+                JsonNode node = objectMapper.readTree(trimmed);
+                if (emitJsonNode(node, sourceType, count + 1, consumer)) {
+                    count++;
                 }
-                rows.add(normalized);
             }
-            return rows;
-        } catch (IOException ex) {
-            // Intenta NDJSON (una línea JSON por registro)
-            List<Map<String, String>> ndjsonRows = parseNdjsonRows(text);
-            if (!ndjsonRows.isEmpty()) {
-                return ndjsonRows;
-            }
-            throw new InvalidFileException("JSON inválido en el archivo " + fileName + ": " + ex.getMessage());
         }
+
+        if (count == 0) {
+            throw new InvalidFileException("No se encontraron registros JSON válidos en " + fileName);
+        }
+        return count;
     }
 
-    private List<Map<String, String>> parseNdjsonRows(String text) {
-        List<Map<String, String>> rows = new ArrayList<>();
-        String[] lines = text.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty()) {
+    private boolean emitJsonNode(
+            JsonNode node,
+            DataSourceType sourceType,
+            long seq,
+            Consumer<CloudUsageRecord> consumer) {
+        if (node == null || !node.isObject()) {
+            return false;
+        }
+        String date = cleanDate(textNode(node, "date", "fecha"));
+        if (date.isEmpty()) {
+            return false;
+        }
+        String owner = textNode(node, "owner_tag", "owner");
+        CloudUsageRecord record = new CloudUsageRecord(
+                defaultIfBlank(textNode(node, "record_id", "id"), sourceType.name() + "-" + seq),
+                date,
+                defaultIfBlank(textNode(node, "account_id", "account"), "acct-prod-01"),
+                defaultIfBlank(textNode(node, "region"), "us-east-1"),
+                defaultIfBlank(textNode(node, "environment", "env"), "prod").toLowerCase(Locale.ROOT),
+                defaultIfBlank(textNode(node, "service", "servicio"), sourceType.getServiceName()),
+                defaultIfBlank(textNode(node, "resource_id", "resource"), "res-" + seq),
+                defaultIfBlank(textNode(node, "resource_type", "instance_type"), "standard"),
+                owner.isEmpty() ? "untagged" : owner,
+                defaultIfBlank(textNode(node, "state", "status"), "active").toLowerCase(Locale.ROOT),
+                defaultIfBlank(textNode(node, "usage_type"), "StandardUsage"),
+                parseDouble(textNode(node, "usage_quantity", "quantity")),
+                parseDouble(textNode(node, "cost_usd", "cost")),
+                parseDouble(textNode(node, "avg_cpu_pct", "cpu_pct")),
+                parseDouble(textNode(node, "p95_cpu_pct")),
+                parseDouble(textNode(node, "avg_memory_pct")),
+                parseDouble(textNode(node, "network_gb_out")),
+                parseLong(textNode(node, "requests_count", "invocations_count")),
+                parseDouble(textNode(node, "error_rate_pct")),
+                parseInt(textNode(node, "idle_hours")),
+                parseInt(textNode(node, "storage_gb")),
+                parseLong(textNode(node, "tokens_used", "tokens")),
+                parseBoolean(textNode(node, "auto_stop_enabled")));
+        consumer.accept(record);
+        return true;
+    }
+
+    private static int peekFirstNonWhitespace(BufferedInputStream stream) throws IOException {
+        int b;
+        int inspected = 0;
+        while (inspected < 4096 && (b = stream.read()) != -1) {
+            inspected++;
+            if (b == 0xEF || b == 0xBB || b == 0xBF) {
                 continue;
             }
-            try {
-                Map<String, Object> raw = objectMapper.readValue(trimmed, new TypeReference<>() {});
-                Map<String, String> normalized = new LinkedHashMap<>();
-                for (Map.Entry<String, Object> entry : raw.entrySet()) {
-                    if (entry.getKey() != null && entry.getValue() != null) {
-                        normalized.put(entry.getKey().trim().toLowerCase(Locale.ROOT), String.valueOf(entry.getValue()).trim());
-                    }
-                }
-                rows.add(normalized);
-            } catch (IOException ignored) {
-                return List.of();
+            if (!Character.isWhitespace(b)) {
+                return b;
             }
         }
-        return rows;
+        return -1;
     }
 
-    private List<Map<String, String>> parseCsvRows(String text) {
-        List<String> lines = splitCsvLines(text);
-        if (lines.size() < 2) {
-            return List.of();
-        }
-        List<String> headers = parseCsvLine(lines.get(0)).stream()
-                .map(h -> h.trim().toLowerCase(Locale.ROOT))
-                .toList();
-
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (int i = 1; i < lines.size(); i++) {
-            String line = lines.get(i).trim();
-            if (line.isEmpty()) {
-                continue;
-            }
-            List<String> values = parseCsvLine(line);
-            Map<String, String> row = new LinkedHashMap<>();
-            for (int c = 0; c < headers.size(); c++) {
-                String header = headers.get(c);
-                String val = c < values.size() ? values.get(c).trim() : "";
-                if (!header.isEmpty()) {
-                    row.put(header, val);
-                }
-            }
-            rows.add(row);
-        }
-        return rows;
+    private static String[] splitSimpleCsv(String line) {
+        String[] buffer = new String[64];
+        int count = splitCsvIntoBuffer(line, buffer);
+        String[] out = new String[count];
+        System.arraycopy(buffer, 0, out, 0, count);
+        return out;
     }
 
-    private List<String> splitCsvLines(String text) {
-        List<String> result = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
+    private static int splitCsvIntoBuffer(String line, String[] out) {
+        int len = line.length();
+        int colIdx = 0;
+        int start = 0;
+        boolean hasQuotes = line.indexOf('"') >= 0;
+
+        if (!hasQuotes) {
+            for (int i = 0; i < len && colIdx < out.length - 1; i++) {
+                if (line.charAt(i) == ',') {
+                    out[colIdx++] = line.substring(start, i).trim();
+                    start = i + 1;
+                }
+            }
+            if (colIdx < out.length) {
+                out[colIdx++] = line.substring(start).trim();
+            }
+            return colIdx;
+        }
+
+        StringBuilder current = new StringBuilder(32);
         boolean inQuotes = false;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if (ch == '"') {
-                inQuotes = !inQuotes;
-                current.append(ch);
-            } else if ((ch == '\n' || ch == '\r') && !inQuotes) {
-                if (ch == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') {
-                    i++;
-                }
-                if (!current.isEmpty()) {
-                    result.add(current.toString());
-                    current.setLength(0);
-                }
-            } else {
-                current.append(ch);
-            }
-        }
-        if (!current.isEmpty()) {
-            result.add(current.toString());
-        }
-        return result;
-    }
-
-    private List<String> parseCsvLine(String line) {
-        List<String> values = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
+        for (int i = 0; i < len; i++) {
             char ch = line.charAt(i);
             if (ch == '"') {
-                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                if (inQuotes && i + 1 < len && line.charAt(i + 1) == '"') {
                     current.append('"');
                     i++;
                 } else {
                     inQuotes = !inQuotes;
                 }
             } else if (ch == ',' && !inQuotes) {
-                values.add(current.toString());
+                if (colIdx < out.length) {
+                    out[colIdx++] = current.toString().trim();
+                }
                 current.setLength(0);
             } else {
                 current.append(ch);
             }
         }
-        values.add(current.toString());
-        return values;
+        if (colIdx < out.length) {
+            out[colIdx++] = current.toString().trim();
+        }
+        return colIdx;
     }
 
-    public static String normalizeShift(String rawShift) {
-        if (rawShift == null || rawShift.isBlank()) {
-            return "Matutino";
+    private static int findIndex(Map<String, Integer> map, String... candidates) {
+        for (String key : candidates) {
+            Integer idx = map.get(key);
+            if (idx != null) {
+                return idx;
+            }
         }
-        String lower = rawShift.trim().toLowerCase(Locale.ROOT);
-        if (lower.contains("noc") || lower.contains("night")) {
-            return "Nocturno";
-        }
-        if (lower.contains("vesp") || lower.contains("tarde") || lower.contains("evening")) {
-            return "Vespertino";
-        }
-        return "Matutino";
+        return -1;
     }
 
-    public static String deriveDayOfWeek(String dateStr, String explicitDay) {
-        if (explicitDay != null && !explicitDay.isBlank()) {
-            return normalizeDayName(explicitDay.trim());
+    private static String col(String[] cols, int count, int index) {
+        if (index < 0 || index >= count) {
+            return "";
         }
-        try {
-            LocalDate date = LocalDate.parse(dateStr.substring(0, 10));
-            return mapDayOfWeek(date.getDayOfWeek());
-        } catch (Exception ignored) {
-            return "Desconocido";
-        }
+        return cols[index] != null ? cols[index] : "";
     }
 
-    private static String normalizeDayName(String day) {
-        String lower = day.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("lun") || lower.startsWith("mon")) return "Lunes";
-        if (lower.startsWith("mar") || lower.startsWith("tue")) return "Martes";
-        if (lower.startsWith("mie") || lower.startsWith("mié") || lower.startsWith("wed")) return "Miercoles";
-        if (lower.startsWith("jue") || lower.startsWith("thu")) return "Jueves";
-        if (lower.startsWith("vie") || lower.startsWith("fri")) return "Viernes";
-        if (lower.startsWith("sab") || lower.startsWith("sáb") || lower.startsWith("sat")) return "Sabado";
-        if (lower.startsWith("dom") || lower.startsWith("sun")) return "Domingo";
-        return day;
-    }
-
-    private static String mapDayOfWeek(DayOfWeek dow) {
-        return switch (dow) {
-            case MONDAY -> "Lunes";
-            case TUESDAY -> "Martes";
-            case WEDNESDAY -> "Miercoles";
-            case THURSDAY -> "Jueves";
-            case FRIDAY -> "Viernes";
-            case SATURDAY -> "Sabado";
-            case SUNDAY -> "Domingo";
-        };
+    private static String textNode(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode val = node.get(key);
+            if (val != null && !val.isNull()) {
+                String text = val.asText("").trim();
+                if (!text.isEmpty()) {
+                    return text;
+                }
+            }
+        }
+        return "";
     }
 
     private static String cleanDate(String rawDate) {
@@ -363,16 +350,6 @@ public class RadarDatasetParser {
         }
         String trimmed = rawDate.trim();
         return trimmed.length() >= 10 ? trimmed.substring(0, 10) : trimmed;
-    }
-
-    private static String firstNonBlank(Map<String, String> row, String... keys) {
-        for (String key : keys) {
-            String val = row.get(key);
-            if (val != null && !val.isBlank()) {
-                return val.trim();
-            }
-        }
-        return "";
     }
 
     private static String defaultIfBlank(String value, String fallback) {
@@ -384,24 +361,39 @@ public class RadarDatasetParser {
             return 0.0;
         }
         try {
-            return Double.parseDouble(raw.replace(",", "").replace("$", "").trim());
+            return Double.parseDouble(raw);
         } catch (NumberFormatException ignored) {
             return 0.0;
         }
     }
 
-    private static int parseInt(String raw, int fallback) {
+    private static int parseInt(String raw) {
         if (raw == null || raw.isBlank()) {
-            return fallback;
+            return 0;
         }
         try {
-            return (int) Math.round(Double.parseDouble(raw.replace(",", "").trim()));
+            return (int) Math.round(Double.parseDouble(raw));
         } catch (NumberFormatException ignored) {
-            return fallback;
+            return 0;
         }
     }
 
-    private static double round2(double value) {
-        return Math.round(value * 100.0) / 100.0;
+    private static long parseLong(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return 0L;
+        }
+        try {
+            return Math.round(Double.parseDouble(raw));
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    private static boolean parseBoolean(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        return "true".equals(lower) || "1".equals(lower) || "yes".equals(lower);
     }
 }

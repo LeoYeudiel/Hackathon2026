@@ -49,15 +49,14 @@ public class AthenaQueryService {
         }
 
         String sql = """
-                SELECT day_of_week, shift, plant_id,
-                       COUNT(*) AS ops,
-                       ROUND(AVG(amount_mxn), 2) AS avg_amount_mxn,
-                       ROUND(AVG(waste_qty), 2) AS avg_waste_qty,
-                       ROUND(AVG(deliveries_completed), 2) AS avg_deliveries,
-                       ROUND(AVG(kwh_consumed), 2) AS avg_kwh
-                FROM vw_cruce_operativo_diario
-                GROUP BY day_of_week, shift, plant_id
-                ORDER BY avg_amount_mxn DESC
+                SELECT service, environment,
+                       COUNT(*) AS muestras,
+                       ROUND(SUM(cost_usd), 2) AS gasto_total_usd,
+                       ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd,
+                       ROUND(AVG(avg_cpu_pct), 2) AS cpu_prom_pct
+                FROM vw_cloud_finops_efficiency
+                GROUP BY service, environment
+                ORDER BY desperdicio_usd DESC
                 LIMIT 50
                 """;
         return executeQuery(sql);

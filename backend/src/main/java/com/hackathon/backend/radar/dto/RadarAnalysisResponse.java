@@ -13,6 +13,6 @@ public record RadarAnalysisResponse(
         RadarKpis kpis,
         List<ExecutiveFinding> topFindings,
         RadarChartsData charts,
-        List<CorrelatedOperationRow> correlatedRows,
+        List<CorrelatedCloudRow> correlatedRows,
         List<SourceUploadSummary> sources) {
 }

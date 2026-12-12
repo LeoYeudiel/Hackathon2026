@@ -6,10 +6,11 @@ import java.time.Instant;
 public record SourceUploadSummary(
         DataSourceType sourceType,
         String displayName,
+        String serviceName,
         String fileName,
         String s3Key,
         boolean storedInS3,
-        int recordCount,
+        long recordCount,
         String status,
         Instant uploadedAt) {
 }

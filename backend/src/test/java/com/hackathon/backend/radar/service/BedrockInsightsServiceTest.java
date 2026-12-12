@@ -30,42 +30,43 @@ class BedrockInsightsServiceTest {
     @Test
     void shouldInvokeDirectModelIdAndParseMarkdownWrappedJson() {
         BedrockRuntimeClient client = mock(BedrockRuntimeClient.class);
-        AwsRadarProperties props = enabledProps("us-east-2", "anthropic.claude-haiku-5-5");
+        AwsRadarProperties props = enabledProps("us-east-2", "anthropic.claude-3-5-haiku-20241022-v1:0");
 
         when(client.converse(any(ConverseRequest.class))).thenReturn(mockJsonResponse());
 
         BedrockInsightsService service = new BedrockInsightsService(client, props, objectMapper);
-        var result = service.synthesizeTopFindings(seedFindings(), "resumen estadistico");
+        var result = service.synthesizeTopFindings(seedFindings(), "resumen finops");
 
         assertThat(result.usedBedrock()).isTrue();
         assertThat(result.findings()).hasSize(1);
-        assertThat(result.findings().get(0).title()).isEqualTo("Fuga en turno nocturno");
+        assertThat(result.findings().get(0).title()).isEqualTo("Instancias EC2 dev activas 24/7");
+        assertThat(result.findings().get(0).financialImpactUsd()).isEqualTo(12400.0);
 
         ArgumentCaptor<ConverseRequest> captor = ArgumentCaptor.forClass(ConverseRequest.class);
         verify(client, times(1)).converse(captor.capture());
-        assertThat(captor.getValue().modelId()).isEqualTo("anthropic.claude-haiku-5-5");
+        assertThat(captor.getValue().modelId()).isEqualTo("anthropic.claude-3-5-haiku-20241022-v1:0");
     }
 
     @Test
     void shouldFallbackToUsInferenceProfileWhenOnDemandRequiresProfile() {
         BedrockRuntimeClient client = mock(BedrockRuntimeClient.class);
-        AwsRadarProperties props = enabledProps("us-east-2", "anthropic.claude-haiku-5-5");
+        AwsRadarProperties props = enabledProps("us-east-2", "anthropic.claude-3-5-haiku-20241022-v1:0");
 
         when(client.converse(any(ConverseRequest.class)))
                 .thenThrow(ValidationException.builder()
-                        .message("Invocation of model ID anthropic.claude-haiku-5-5 with on-demand throughput isn't supported. Retry your request with the ID or ARN of an inference profile.")
+                        .message("Invocation of model ID with on-demand throughput isn't supported. Retry with an inference profile.")
                         .build())
                 .thenReturn(mockJsonResponse());
 
         BedrockInsightsService service = new BedrockInsightsService(client, props, objectMapper);
-        var result = service.synthesizeTopFindings(seedFindings(), "resumen estadistico");
+        var result = service.synthesizeTopFindings(seedFindings(), "resumen finops");
 
         assertThat(result.usedBedrock()).isTrue();
 
         ArgumentCaptor<ConverseRequest> captor = ArgumentCaptor.forClass(ConverseRequest.class);
         verify(client, times(2)).converse(captor.capture());
-        assertThat(captor.getAllValues().get(0).modelId()).isEqualTo("anthropic.claude-haiku-5-5");
-        assertThat(captor.getAllValues().get(1).modelId()).isEqualTo("us.anthropic.claude-haiku-5-5");
+        assertThat(captor.getAllValues().get(0).modelId()).isEqualTo("anthropic.claude-3-5-haiku-20241022-v1:0");
+        assertThat(captor.getAllValues().get(1).modelId()).isEqualTo("us.anthropic.claude-3-5-haiku-20241022-v1:0");
     }
 
     private AwsRadarProperties enabledProps(String region, String modelId) {
@@ -83,10 +84,10 @@ class BedrockInsightsServiceTest {
                   {
                     "rank": 1,
                     "severity": "CRITICO",
-                    "title": "Fuga en turno nocturno",
-                    "executiveSummary": "Sobregasto sin entregas.",
-                    "rootCause": "Merma y energia ociosa.",
-                    "recommendation": "Auditar requisiciones."
+                    "title": "Instancias EC2 dev activas 24/7",
+                    "executiveSummary": "Desperdicio mensual de $12,400 USD en entornos dev.",
+                    "rootCause": "Uso CPU < 6% sin apagado programado.",
+                    "recommendation": "Habilitar AWS Instance Scheduler."
                   }
                 ]
                 ```
@@ -105,14 +106,15 @@ class BedrockInsightsServiceTest {
         return List.of(new ExecutiveFinding(
                 1,
                 "CRITICO",
-                "Titulo base",
+                "Titulo base FinOps",
                 "Resumen base",
                 "Causa base",
                 "Accion base",
-                12000.0,
-                28.0,
-                List.of("Facturas CSV", "Inventario JSON"),
+                12400.0,
+                148800.0,
+                58.0,
+                List.of("AWS Billing CUR", "EC2"),
                 "SELECT 1;",
-                Map.of("Gasto", "$22,000")));
+                Map.of("Gasto", "$22,000 USD")));
     }
 }

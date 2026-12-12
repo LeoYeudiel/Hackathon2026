@@ -1,12 +1,40 @@
 <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-  <!-- Bloque encabezado + selector de rango -->
+  <!-- Bloque encabezado + estado Radar + selector de rango -->
   <div class="glass-card lg:col-span-12 flex flex-wrap items-center justify-between gap-3 p-4">
-    <div>
+    <div class="space-y-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+          [class]="
+            financeService.isSyncedWithRadar()
+              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
+              : 'border-white/60 bg-white/50 text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]'
+          "
+        >
+          <span
+            class="h-1.5 w-1.5 rounded-full"
+            [class]="financeService.isSyncedWithRadar() ? 'bg-emerald-500' : 'bg-amber-500'"
+          ></span>
+          {{
+            financeService.isSyncedWithRadar()
+              ? 'Sincronizado con Radar FinOps AWS'
+              : 'Modo Base Cloud (ejecuta el Radar para datos en vivo)'
+          }}
+        </span>
+
+        <a
+          routerLink="/app/radar"
+          class="text-[11px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+        >
+          Ir al Radar de Fugas &rarr;
+        </a>
+      </div>
+
       <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
-        Estadísticas Financieras
+        Presupuesto Cloud AWS &amp; Forecast FinOps
       </h1>
-      <p class="mt-0.5 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-        Visualiza tu budget disponible, controla gastos, configura ingresos y compara meses anteriores.
+      <p class="text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
+        Unifica tu presupuesto cloud mensual en USD, controla el consumo por servicio AWS, configura umbrales de alerta y mide el ahorro recuperado.
       </p>
     </div>
 
@@ -38,69 +66,97 @@
     </div>
   </div>
 
-  <!-- Fila de 4 bloques KPI en cristal derivado de verde -->
+  <!-- Banner dinámico de umbral de alerta presupuestal -->
+  @if (financeService.budgetAlert(); as alert) {
+    @if (alert.level !== 'ok') {
+      <div
+        role="alert"
+        class="lg:col-span-12 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium backdrop-blur-md"
+        [class]="
+          alert.level === 'critical'
+            ? 'border-rose-400/60 bg-rose-100/75 text-rose-950 dark:border-rose-500/40 dark:bg-rose-950/65 dark:text-rose-200'
+            : 'border-amber-400/60 bg-amber-100/75 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+        "
+      >
+        <span>{{ alert.message }}</span>
+        <a
+          routerLink="/app/radar"
+          class="rounded-lg border border-current/25 bg-white/40 px-3 py-1 text-xs font-bold hover:bg-white/70 dark:bg-white/10"
+        >
+          Ver hallazgos para ahorrar &rarr;
+        </a>
+      </div>
+    }
+  }
+
+  <!-- Fila de 4 bloques KPI FinOps en USD -->
   <div class="lg:col-span-12 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
     <div class="glass-card-forest p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/85">
-        Budget total disponible
+        Presupuesto Cloud Disponible
       </p>
-      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
-        {{ formatCurrency(financeService.currentBudget()) }}
+      <p
+        class="mt-1.5 text-2xl sm:text-3xl font-bold"
+        [class]="financeService.currentBudget() >= 0 ? 'text-white' : 'text-rose-300'"
+      >
+        {{ formatUsd(financeService.currentBudget()) }}
       </p>
-      <p class="mt-0.5 text-xs text-emerald-100/80">Saldo acumulado actualizado</p>
+      <p class="mt-0.5 text-xs text-emerald-100/80">Margen restante del ciclo</p>
     </div>
 
-    <div class="glass-card-primary p-4">
+    <div class="glass-card-primary p-4 space-y-1.5">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">
-        Ingresos del mes
+        Presupuesto Mensual ({{ financeService.budgetConsumptionPct() }}% uso)
       </p>
-      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
-        {{ formatCurrency(financeService.currentMonthIncome()) }}
+      <p class="text-2xl sm:text-3xl font-bold text-white">
+        {{ formatUsd(financeService.currentMonthBudgetAllocated()) }}
       </p>
-      <p class="mt-0.5 text-xs text-emerald-50/90">Mes en curso (Dic)</p>
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/25">
+        <div
+          class="h-full rounded-full bg-white transition-all duration-300"
+          [style.width.%]="financeService.budgetConsumptionPct() > 100 ? 100 : financeService.budgetConsumptionPct()"
+        ></div>
+      </div>
     </div>
 
     <div class="glass-card-mint p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-        Gastos listados ({{ financeService.expenses().length }})
+        Gasto Cloud del Periodo
       </p>
-      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-400">
-        {{ formatCurrency(financeService.totalExpensesList()) }}
+      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-[#06241b] dark:text-white">
+        {{ formatUsd(financeService.currentMonthSpend()) }}
       </p>
-      <p class="mt-0.5 text-xs text-[#2b5243] dark:text-[#a8cfc0]">Total del listado actual</p>
+      <p class="mt-0.5 text-xs text-[#2b5243] dark:text-[#a8cfc0]">
+        {{ financeService.cloudSpendItems().length }} servicios/partidas activas
+      </p>
     </div>
 
     <div class="glass-card-teal p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-        Balance neto del mes
+        Fuga Pendiente / Recuperado
       </p>
-      <p
-        class="mt-1.5 text-2xl sm:text-3xl font-bold"
-        [class]="
-          financeService.netMonthlySavings() >= 0
-            ? 'text-emerald-700 dark:text-emerald-300'
-            : 'text-rose-700 dark:text-rose-400'
-        "
-      >
-        {{ formatCurrency(financeService.netMonthlySavings()) }}
+      <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-300">
+        {{ formatUsd(financeService.currentMonthWaste()) }}
       </p>
-      <p class="mt-0.5 text-xs text-[#28504e] dark:text-[#a2cdcb]">Ingresos menos egresos</p>
+      <p class="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+        Recuperado: +{{ formatUsd(financeService.recoveredSavingsUsd()) }}/mes
+      </p>
     </div>
   </div>
 
-  <!-- Contenedor 1: Gráfica de línea (Budget total disponible) -->
+  <!-- Contenedor 1: Gráfica de línea (Presupuesto vs Gasto vs Forecast) -->
   <section class="glass-card p-4 sm:p-5 lg:col-span-8 flex flex-col justify-between">
     <div class="mb-3 flex items-center justify-between gap-2">
       <div>
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Evolución del Budget Disponible
+          Presupuesto Asignado vs Gasto Cloud &amp; Forecast
         </h2>
         <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Comportamiento de tu liquidez acumulada ({{ selectedRange() }} meses)
+          Evolución de presupuesto AWS, gasto ejecutado y proyección ({{ selectedRange() }} meses)
         </p>
       </div>
       <span class="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-900 backdrop-blur-sm dark:text-emerald-300">
-        Tendencia
+        USD / Mes
       </span>
     </div>
 
@@ -109,15 +165,15 @@
     </div>
   </section>
 
-  <!-- Contenedor 3: Configurar ingreso (Manual o Programado) -->
+  <!-- Contenedor 2: Configurar Presupuesto Cloud & Umbrales -->
   <section class="glass-card-sage p-4 sm:p-5 lg:col-span-4 flex flex-col justify-between">
     <div>
       <div class="space-y-0.5">
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Configurar Ingreso
+          Configurar Presupuesto Cloud
         </h2>
         <p class="text-xs text-[#345032] dark:text-[#aecba9]">
-          Ingreso manual inmediato o cifra programada.
+          Créditos AWS manuales o presupuesto con alertas 80%/100%.
         </p>
       </div>
 
@@ -125,31 +181,31 @@
       <div class="glass-inset mt-3 grid grid-cols-2 p-1">
         <button
           type="button"
-          (click)="incomeMode.set('manual'); incomeFeedback.set(null)"
+          (click)="budgetMode.set('manual'); budgetFeedback.set(null)"
           class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
           [class]="
-            incomeMode() === 'manual'
+            budgetMode() === 'manual'
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
           "
         >
-          Manual
+          Crédito / Ajuste
         </button>
         <button
           type="button"
-          (click)="incomeMode.set('scheduled'); incomeFeedback.set(null)"
+          (click)="budgetMode.set('scheduled'); budgetFeedback.set(null)"
           class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
           [class]="
-            incomeMode() === 'scheduled'
+            budgetMode() === 'scheduled'
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
           "
         >
-          Programado
+          Umbrales &amp; Ciclo
         </button>
       </div>
 
-      @if (incomeFeedback(); as feedback) {
+      @if (budgetFeedback(); as feedback) {
         <div
           role="status"
           class="mt-3 rounded-xl border border-emerald-300/70 bg-white/70 px-3 py-2 text-xs font-medium text-emerald-950 backdrop-blur-md dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-200"
@@ -158,31 +214,31 @@
         </div>
       }
 
-      @if (incomeMode() === 'manual') {
-        <form [formGroup]="manualIncomeForm" (ngSubmit)="submitManualIncome()" novalidate class="mt-3 space-y-3">
+      @if (budgetMode() === 'manual') {
+        <form [formGroup]="manualAllocationForm" (ngSubmit)="submitManualAllocation()" novalidate class="mt-3 space-y-3">
           <div class="space-y-1">
             <label for="manual-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Concepto o fuente
+              Concepto o créditos AWS
             </label>
             <input
               id="manual-source"
               type="text"
               formControlName="source"
-              placeholder="Ej. Proyecto freelance AWS"
+              placeholder="Ej. Créditos AWS Bedrock Q4"
               class="glass-input block w-full px-3 py-2 text-sm"
             />
           </div>
 
           <div class="space-y-1">
             <label for="manual-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Monto (MXN)
+              Monto (USD)
             </label>
             <input
               id="manual-amount"
               type="number"
               min="1"
-              formControlName="amount"
-              placeholder="5000"
+              formControlName="amountUsd"
+              placeholder="15000"
               class="glass-input block w-full px-3 py-2 text-sm"
             />
           </div>
@@ -191,33 +247,33 @@
             type="submit"
             class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
           >
-            Agregar al budget
+            Sumar al presupuesto Cloud
           </button>
         </form>
 
         <div class="mt-4 border-t border-white/50 pt-3 dark:border-white/10">
           <p class="text-[11px] font-semibold uppercase tracking-wider text-[#345032] dark:text-[#aecba9]">
-            Últimos ingresos manuales
+            Últimas asignaciones / créditos
           </p>
           <ul class="mt-2 space-y-1.5">
-            @for (entry of financeService.manualIncomes().slice(0, 3); track entry.id) {
+            @for (entry of financeService.manualAllocations().slice(0, 3); track entry.id) {
               <li class="glass-inset flex items-center justify-between px-3 py-1.5 text-xs">
                 <div class="min-w-0 pr-2">
                   <p class="truncate font-semibold text-[#06241b] dark:text-white">{{ entry.source }}</p>
                   <p class="text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">{{ entry.date }}</p>
                 </div>
                 <span class="shrink-0 font-bold text-emerald-700 dark:text-emerald-400">
-                  +{{ formatCurrency(entry.amount) }}
+                  +{{ formatUsd(entry.amountUsd) }}
                 </span>
               </li>
             }
           </ul>
         </div>
       } @else {
-        <form [formGroup]="scheduledIncomeForm" (ngSubmit)="submitScheduledIncome()" novalidate class="mt-3 space-y-2.5">
+        <form [formGroup]="scheduledBudgetForm" (ngSubmit)="submitScheduledBudget()" novalidate class="mt-3 space-y-2.5">
           <div class="glass-inset flex items-center justify-between px-3 py-2">
             <label for="scheduled-enabled" class="text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Depósito automático activo
+              Presupuesto AWS Budgets activo
             </label>
             <input
               id="scheduled-enabled"
@@ -229,12 +285,12 @@
 
           <div class="space-y-1">
             <label for="scheduled-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Concepto del ingreso
+              Centro de costos / Cuenta AWS
             </label>
             <input
               id="scheduled-source"
               type="text"
-              formControlName="source"
+              formControlName="costCenter"
               class="glass-input block w-full px-3 py-1.5 text-sm"
             />
           </div>
@@ -242,20 +298,20 @@
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
               <label for="scheduled-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Cifra (MXN)
+                Tope (USD)
               </label>
               <input
                 id="scheduled-amount"
                 type="number"
                 min="1"
-                formControlName="amount"
+                formControlName="amountUsd"
                 class="glass-input block w-full px-3 py-1.5 text-sm"
               />
             </div>
 
             <div class="space-y-1">
               <label for="scheduled-frequency" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Frecuencia
+                Ciclo
               </label>
               <select
                 id="scheduled-frequency"
@@ -269,51 +325,56 @@
             </div>
           </div>
 
-          <div class="space-y-1">
-            <label for="scheduled-day" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Día de depósito (1 - 28)
-            </label>
-            <input
-              id="scheduled-day"
-              type="number"
-              min="1"
-              max="28"
-              formControlName="nextDepositDay"
-              class="glass-input block w-full px-3 py-1.5 text-sm"
-            />
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="space-y-1">
+              <label for="scheduled-warning" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+                Alerta (% uso)
+              </label>
+              <input
+                id="scheduled-warning"
+                type="number"
+                min="50"
+                max="99"
+                formControlName="warningThresholdPct"
+                class="glass-input block w-full px-3 py-1.5 text-sm"
+              />
+            </div>
+
+            <div class="space-y-1">
+              <label for="scheduled-critical" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+                Crítico (% uso)
+              </label>
+              <input
+                id="scheduled-critical"
+                type="number"
+                min="70"
+                max="150"
+                formControlName="criticalThresholdPct"
+                class="glass-input block w-full px-3 py-1.5 text-sm"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
           >
-            Guardar programación
+            Guardar presupuesto y umbrales
           </button>
         </form>
-
-        @if (financeService.scheduledIncome(); as config) {
-          <div class="glass-inset mt-3 p-2.5 text-xs">
-            <p class="font-semibold text-[#06241b] dark:text-white">
-              Resumen: {{ config.enabled ? 'Activo' : 'Pausado' }}
-            </p>
-            <p class="mt-0.5 text-[#345032] dark:text-[#aecba9]">
-              {{ config.source }} &bull; {{ formatCurrency(config.amount) }} ({{ config.frequency }}, día {{ config.nextDepositDay }})
-            </p>
-          </div>
-        }
       }
     </div>
   </section>
 
-  <!-- Contenedor 2: Lista de gastos (Nombre, Categoría y Monto) -->
+  <!-- Contenedor 3: Desglose de Gastos por Servicio AWS -->
   <section class="glass-card flex flex-col p-4 sm:p-5 lg:col-span-5">
     <div class="flex flex-col gap-2.5 border-b border-white/50 pb-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Listado de Gastos
+          Gasto por Servicio AWS
         </h2>
         <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Nombre, categoría y monto
+          Servicio, entorno y fuga estimada en USD
         </p>
       </div>
 
@@ -321,10 +382,10 @@
         <select
           [value]="selectedCategory()"
           (change)="onCategoryFilterChange($event)"
-          aria-label="Filtrar gastos por categoría"
+          aria-label="Filtrar gastos por servicio AWS"
           class="glass-input px-2.5 py-1.5 text-xs font-medium"
         >
-          <option value="Todas">Todas</option>
+          <option value="Todas">Todos los servicios</option>
           @for (cat of categories; track cat) {
             <option [value]="cat">{{ cat }}</option>
           }
@@ -332,19 +393,19 @@
 
         <button
           type="button"
-          (click)="toggleExpenseForm()"
+          (click)="toggleSpendForm()"
           class="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
         >
-          <span>{{ showExpenseForm() ? 'Cerrar' : '+ Gasto' }}</span>
+          <span>{{ showSpendForm() ? 'Cerrar' : '+ Gasto Cloud' }}</span>
         </button>
       </div>
     </div>
 
-    <!-- Formulario inline para agregar gasto -->
-    @if (showExpenseForm()) {
+    <!-- Formulario inline para agregar partida AWS -->
+    @if (showSpendForm()) {
       <form
-        [formGroup]="expenseForm"
-        (ngSubmit)="submitExpense()"
+        [formGroup]="spendForm"
+        (ngSubmit)="submitSpend()"
         novalidate
         class="glass-inset mt-3 grid grid-cols-1 gap-2 p-3 sm:grid-cols-12"
       >
@@ -352,11 +413,11 @@
           <input
             type="text"
             formControlName="name"
-            placeholder="Nombre del gasto"
+            placeholder="Recurso o servicio AWS"
             class="glass-input block w-full px-2.5 py-1.5 text-xs"
           />
         </div>
-        <div class="sm:col-span-4">
+        <div class="sm:col-span-3">
           <select
             formControlName="category"
             class="glass-input block w-full px-2.5 py-1.5 text-xs"
@@ -366,13 +427,23 @@
             }
           </select>
         </div>
-        <div class="sm:col-span-3 flex gap-1.5">
+        <div class="sm:col-span-2">
+          <select
+            formControlName="environment"
+            class="glass-input block w-full px-2 py-1.5 text-xs uppercase"
+          >
+            @for (env of environments; track env) {
+              <option [value]="env">{{ env }}</option>
+            }
+          </select>
+        </div>
+        <div class="sm:col-span-2 flex gap-1">
           <input
             type="number"
             min="1"
-            formControlName="amount"
-            placeholder="Monto"
-            class="glass-input block w-full px-2.5 py-1.5 text-xs"
+            formControlName="amountUsd"
+            placeholder="USD"
+            class="glass-input block w-full px-2 py-1.5 text-xs"
           />
           <button
             type="submit"
@@ -384,62 +455,70 @@
       </form>
     }
 
-    <!-- Lista de gastos -->
+    <!-- Lista de gastos AWS -->
     <ul class="mt-3 max-h-[430px] space-y-2 overflow-y-auto pr-1">
-      @for (expense of filteredExpenses(); track expense.id) {
+      @for (item of filteredSpendItems(); track item.id) {
         <li class="glass-inset flex items-center justify-between gap-2.5 px-3 py-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <p class="truncate text-xs sm:text-sm font-semibold text-[#06241b] dark:text-white">
-                {{ expense.name }}
+                {{ item.name }}
               </p>
               <span
                 class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm"
-                [class]="categoryBadgeClass(expense.category)"
+                [class]="categoryBadgeClass(item.category)"
               >
-                {{ expense.category }}
+                {{ item.category }}
+              </span>
+              <span class="rounded-md bg-white/50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#2b5243] dark:bg-white/10 dark:text-[#cce5da]">
+                {{ item.environment }}
               </span>
             </div>
             <p class="mt-0.5 text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
-              {{ expense.date }}
+              {{ item.origin }} • {{ item.date }}
+              @if (item.wasteUsd > 0) {
+                • Fuga est.: {{ formatUsd(item.wasteUsd) }}
+              }
             </p>
           </div>
 
           <div class="flex items-center gap-2">
-            <span class="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400">
-              -{{ formatCurrency(expense.amount) }}
+            <span class="text-xs sm:text-sm font-bold text-[#06241b] dark:text-white">
+              {{ formatUsd(item.amountUsd) }}
             </span>
-            <button
-              type="button"
-              (click)="removeExpense(expense.id)"
-              aria-label="Eliminar gasto"
-              class="rounded-lg p-1 text-[#4e7364] hover:bg-rose-500/15 hover:text-rose-700 dark:text-[#8ab5a4] dark:hover:text-rose-300"
-            >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-              </svg>
-            </button>
+            @if (item.origin === 'Manual') {
+              <button
+                type="button"
+                (click)="removeSpend(item.id)"
+                aria-label="Eliminar gasto cloud"
+                class="rounded-lg p-1 text-[#4e7364] hover:bg-rose-500/15 hover:text-rose-700 dark:text-[#8ab5a4] dark:hover:text-rose-300"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+              </button>
+            }
           </div>
         </li>
       } @empty {
         <li class="py-8 text-center text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-          No hay gastos registrados en esta categoría.
+          No hay partidas registradas para este servicio AWS.
         </li>
       }
     </ul>
   </section>
 
-  <!-- Contenedor 4: Estadísticas de meses anteriores (Egresos vs Ingresos) -->
+  <!-- Contenedor 4: Comparativa Mensual (Presupuesto vs Gasto vs Fuga) -->
   <section class="glass-card p-4 sm:p-5 lg:col-span-7">
     <div class="mb-3 flex items-center justify-between gap-2">
       <div>
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Comparativa Mensual: Egresos vs Ingresos
+          Comparativa Mensual: Presupuesto vs Gasto vs Fuga
         </h2>
         <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Rendimiento de los últimos 12 meses y balance neto mensual
+          Desempeño FinOps de los últimos 12 meses y desviación por desperdicio operativo
         </p>
       </div>
       <span class="rounded-lg border border-teal-400/30 bg-teal-500/15 px-2.5 py-1 text-xs font-semibold text-teal-900 backdrop-blur-sm dark:text-teal-300">
@@ -452,14 +531,14 @@
     </div>
 
     <div class="glass-inset mt-4 max-h-56 overflow-auto">
-      <table class="w-full min-w-[500px] text-left text-xs">
-        <thead class="sticky top-0 border-b border-white/50 bg-white/60 uppercase tracking-wider text-[#2b5243] backdrop-blur-md dark:border-white/10 dark:bg-[#0d241b]/85 dark:text-[#9ec5b6]">
+      <table class="w-full min-w-[540px] text-left text-xs">
+        <thead class="sticky top-0 border-b border-white/50 bg-white/60 uppercase tracking-wider text-[#2b5243] backdrop-blur-md dark:border-white/10 dark:bg-slate-950/85 dark:text-[#9ec5b6]">
           <tr>
             <th class="px-3 py-2">Mes</th>
-            <th class="px-3 py-2">Ingresos</th>
-            <th class="px-3 py-2">Egresos</th>
-            <th class="px-3 py-2">Balance</th>
-            <th class="px-3 py-2">Budget</th>
+            <th class="px-3 py-2">Presupuesto</th>
+            <th class="px-3 py-2">Gasto Cloud</th>
+            <th class="px-3 py-2">Fuga Est.</th>
+            <th class="px-3 py-2">Disponible</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/40 dark:divide-white/10">
@@ -467,25 +546,25 @@
             <tr class="hover:bg-white/45 dark:hover:bg-white/[0.06]">
               <td class="px-3 py-2 font-semibold text-[#06241b] dark:text-white">{{ stat.month }}</td>
               <td class="px-3 py-2 font-medium text-emerald-700 dark:text-emerald-400">
-                {{ formatCurrency(stat.income) }}
+                {{ formatUsd(stat.budgetAllocatedUsd) }}
+              </td>
+              <td class="px-3 py-2 font-medium text-[#163a2e] dark:text-[#cce5da]">
+                {{ formatUsd(stat.cloudSpendUsd) }}
               </td>
               <td class="px-3 py-2 font-medium text-rose-700 dark:text-rose-400">
-                {{ formatCurrency(stat.expenses) }}
+                {{ formatUsd(stat.detectedWasteUsd) }}
               </td>
               <td class="px-3 py-2">
                 <span
                   class="inline-flex rounded-md px-2 py-0.5 font-semibold backdrop-blur-sm"
                   [class]="
-                    stat.income - stat.expenses >= 0
+                    stat.availableBudgetUsd >= 0
                       ? 'bg-emerald-500/15 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300'
                       : 'bg-rose-500/15 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                   "
                 >
-                  {{ formatCurrency(stat.income - stat.expenses) }}
+                  {{ formatUsd(stat.availableBudgetUsd) }}
                 </span>
-              </td>
-              <td class="px-3 py-2 font-medium text-[#163a2e] dark:text-[#cce5da]">
-                {{ formatCurrency(stat.budgetBalance) }}
               </td>
             </tr>
           }

@@ -5,31 +5,37 @@ import com.hackathon.backend.config.AwsRadarProperties;
 import com.hackathon.backend.config.AwsS3Properties;
 import com.hackathon.backend.exception.InvalidFileException;
 import com.hackathon.backend.radar.dto.AwsPipelineStatus;
-import com.hackathon.backend.radar.dto.CorrelatedOperationRow;
+import com.hackathon.backend.radar.dto.CorrelatedCloudRow;
+import com.hackathon.backend.radar.dto.DailySpendPoint;
 import com.hackathon.backend.radar.dto.ExecutiveFinding;
-import com.hackathon.backend.radar.dto.LeakageCategoryPoint;
-import com.hackathon.backend.radar.dto.PlantShiftEfficiencyPoint;
 import com.hackathon.backend.radar.dto.RadarAnalysisResponse;
 import com.hackathon.backend.radar.dto.RadarChartsData;
 import com.hackathon.backend.radar.dto.RadarKpis;
 import com.hackathon.backend.radar.dto.RadarStatusResponse;
-import com.hackathon.backend.radar.dto.ShiftDayChartPoint;
+import com.hackathon.backend.radar.dto.ServiceEfficiencyPoint;
 import com.hackathon.backend.radar.dto.SourceUploadSummary;
+import com.hackathon.backend.radar.dto.WasteCategoryPoint;
+import com.hackathon.backend.radar.model.CloudUsageRecord;
 import com.hackathon.backend.radar.model.DataSourceType;
-import com.hackathon.backend.radar.model.EnergyLogisticsRecord;
-import com.hackathon.backend.radar.model.InventoryRecord;
-import com.hackathon.backend.radar.model.InvoiceRecord;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,8 +48,13 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 public class RadarCorrelationService {
 
     private static final Logger log = LoggerFactory.getLogger(RadarCorrelationService.class);
-    private static final double KWH_COST_MXN = 3.2;
-    private static final double FUEL_COST_MXN = 24.5;
+    private static final int MAX_RESOURCE_BUCKETS_PER_SOURCE = 5_000;
+    private static final int MAX_CORRELATED_ROWS_IN_RESPONSE = 120;
+
+    private static final String CAT_IDLE_RIGHTSIZING = "Ociosidad 24/7 & Rightsizing";
+    private static final String CAT_NET_SERVERLESS_LOGS = "Red, Serverless & Logs";
+    private static final String CAT_BEDROCK_TOKENS = "GenAI Bedrock Tokens";
+    private static final String CAT_ZOMBIES_UNTAGGED = "Zombis & Sin Etiquetas";
 
     private final RadarDatasetParser parser;
     private final RadarSampleDataService sampleDataService;
@@ -90,46 +101,54 @@ public class RadarCorrelationService {
             DataSourceType sourceType,
             String fileName,
             String contentType,
-            byte[] bytes,
+            InputStream inputStream,
+            long sizeBytes,
             String workspaceId) {
-        if (bytes == null || bytes.length == 0) {
+        if (inputStream == null || sizeBytes == 0) {
             throw new InvalidFileException("El archivo cargado está vacío.");
         }
 
         WorkspaceState state = getOrCreateWorkspace(workspaceId);
         String safeFileName = sanitizeFileName(fileName);
-        int recordCount;
+        String s3Key = sourceType.getS3Folder() + "/" + UUID.randomUUID() + "_" + safeFileName;
 
-        switch (sourceType) {
-            case INVOICES_CSV -> {
-                List<InvoiceRecord> parsed = parser.parseInvoices(bytes, safeFileName);
-                state.invoices = parsed;
-                recordCount = parsed.size();
+        SourceAggregate aggregate = new SourceAggregate(sourceType);
+        boolean storedInS3 = false;
+        long recordCount;
+
+        if (radarProperties.isS3IngestionEnabled()) {
+            Path tempFile = null;
+            try {
+                tempFile = Files.createTempFile("radar-ingest-", ".tmp");
+                Files.copy(inputStream, tempFile, StandardCopyOption.REPLACE_EXISTING);
+                try (InputStream parseIn = Files.newInputStream(tempFile)) {
+                    recordCount = parser.streamParse(parseIn, safeFileName, sourceType, aggregate::accept);
+                }
+                storedInS3 = pushTempFileToS3(s3Key, contentType, tempFile);
+            } catch (IOException ex) {
+                throw new InvalidFileException("Error procesando el stream del archivo " + safeFileName);
+            } finally {
+                if (tempFile != null) {
+                    try {
+                        Files.deleteIfExists(tempFile);
+                    } catch (IOException ignored) {
+                    }
+                }
             }
-            case INVENTORY -> {
-                List<InventoryRecord> parsed = parser.parseInventory(bytes, safeFileName);
-                state.inventory = parsed;
-                recordCount = parsed.size();
-            }
-            case ENERGY_LOGISTICS_JSON -> {
-                List<EnergyLogisticsRecord> parsed = parser.parseEnergyLogistics(bytes, safeFileName);
-                state.energyLogistics = parsed;
-                recordCount = parsed.size();
-            }
-            default -> throw new InvalidFileException("Tipo de fuente no soportado: " + sourceType);
+        } else {
+            recordCount = parser.streamParse(inputStream, safeFileName, sourceType, aggregate::accept);
         }
 
-        String s3Key = sourceType.getS3Folder() + "/" + UUID.randomUUID() + "_" + safeFileName;
-        boolean storedInS3 = pushRawToS3IfEnabled(s3Key, contentType, bytes);
-
+        state.aggregates.put(sourceType, aggregate);
         SourceUploadSummary summary = new SourceUploadSummary(
                 sourceType,
                 sourceType.getDisplayName(),
+                sourceType.getServiceName(),
                 safeFileName,
                 storedInS3 ? s3Key : "local://" + s3Key,
                 storedInS3,
                 recordCount,
-                storedInS3 ? "Ingestado en Amazon S3" : "Cargado en motor local",
+                storedInS3 ? "Ingestado en Amazon S3" : "Cargado en motor streaming",
                 Instant.now());
 
         state.summaries.put(sourceType, summary);
@@ -138,8 +157,12 @@ public class RadarCorrelationService {
 
     public RadarAnalysisResponse loadDemoAndAnalyze(String workspaceId) {
         for (DataSourceType type : DataSourceType.values()) {
-            var sample = sampleDataService.loadSampleFile(type);
-            uploadSource(type, sample.fileName(), sample.contentType(), sample.bytes(), workspaceId);
+            var sample = sampleDataService.openSampleStream(type);
+            try (InputStream stream = sample.inputStream()) {
+                uploadSource(type, sample.fileName(), sample.contentType(), stream, sample.sizeBytes(), workspaceId);
+            } catch (IOException ex) {
+                throw new InvalidFileException("Error leyendo muestra " + sample.fileName());
+            }
         }
         return analyze(workspaceId);
     }
@@ -150,37 +173,36 @@ public class RadarCorrelationService {
 
     public RadarAnalysisResponse analyze(String workspaceId) {
         WorkspaceState state = getOrCreateWorkspace(workspaceId);
-        int sourcesCount = (state.invoices.isEmpty() ? 0 : 1)
-                + (state.inventory.isEmpty() ? 0 : 1)
-                + (state.energyLogistics.isEmpty() ? 0 : 1);
-
-        if (sourcesCount < 2) {
+        if (state.aggregates.size() < 2) {
             throw new InvalidFileException(
-                    "Carga al menos 2 fuentes distintas (Facturas, Inventario o Energía/Logística) para ejecutar el cruce.");
+                    "Carga al menos 2 fuentes AWS distintas para ejecutar el cruce FinOps.");
         }
 
-        List<CorrelatedOperationRow> joinedRows = joinAndScoreSources(state);
-        if (joinedRows.isEmpty()) {
-            throw new InvalidFileException(
-                    "No se encontraron llaves coincidentes (fecha, turno, planta) entre las fuentes cargadas.");
-        }
+        MergedMetrics merged = mergeWorkspaceAggregates(state);
+        List<CorrelatedCloudRow> evaluatedResources = evaluateResources(merged.resources);
 
-        // Si Athena está habilitado en AWS, consulta la vista consolidada en Athena
         Optional<List<Map<String, String>>> athenaSummary = athenaQueryService.runCrossSourceSummaryQuery();
         boolean usedAthena = athenaSummary.isPresent();
 
-        // Guarda los registros curados en S3 si está habilitado
-        String analysisId = "RAD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        pushCuratedRowsToS3IfEnabled(analysisId, joinedRows);
+        String analysisId = "FIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        List<CorrelatedCloudRow> topAnomalousRows = evaluatedResources.stream()
+                .limit(MAX_CORRELATED_ROWS_IN_RESPONSE)
+                .toList();
+        pushCuratedRowsToS3IfEnabled(analysisId, topAnomalousRows);
 
-        RadarKpis kpis = computeKpis(joinedRows);
-        List<ExecutiveFinding> deterministicFindings = buildDeterministicFindings(joinedRows, state);
-        String evidenceSummary = buildStatisticalSummary(kpis, joinedRows, athenaSummary.orElse(List.of()));
+        RadarKpis kpis = computeKpis(merged, evaluatedResources);
+        List<DailySpendPoint> dailyTrend = buildDailyTrend(merged.daily);
+        List<ServiceEfficiencyPoint> serviceEfficiency = buildServiceEfficiency(merged.serviceEnv, evaluatedResources);
+        List<WasteCategoryPoint> wasteByCategory = buildWasteCategories(evaluatedResources);
+        RadarChartsData charts = new RadarChartsData(dailyTrend, serviceEfficiency, wasteByCategory);
+
+        List<ExecutiveFinding> deterministicFindings = buildFinOpsFindings(
+                kpis, dailyTrend, evaluatedResources, wasteByCategory, state);
+        String evidenceSummary = buildStatisticalSummary(kpis, topAnomalousRows, athenaSummary.orElse(List.of()));
 
         BedrockInsightsService.BedrockGenerationResult bedrockResult =
                 bedrockInsightsService.synthesizeTopFindings(deterministicFindings, evidenceSummary);
 
-        RadarChartsData charts = buildChartsData(joinedRows);
         String engineLabel = resolveEngineLabel(state, usedAthena, bedrockResult.usedBedrock());
 
         RadarAnalysisResponse response = new RadarAnalysisResponse(
@@ -193,465 +215,411 @@ public class RadarCorrelationService {
                 kpis,
                 bedrockResult.findings(),
                 charts,
-                joinedRows,
+                topAnomalousRows,
                 buildSourceSummaries(state));
 
         state.latestAnalysis = response;
         return response;
     }
 
-    private List<CorrelatedOperationRow> joinAndScoreSources(WorkspaceState state) {
-        Map<String, InvoiceRecord> invoiceMap = new LinkedHashMap<>();
-        for (InvoiceRecord inv : state.invoices) {
-            invoiceMap.putIfAbsent(joinKey(inv.date(), inv.shift(), inv.plantId()), inv);
+    private MergedMetrics mergeWorkspaceAggregates(WorkspaceState state) {
+        MergedMetrics merged = new MergedMetrics();
+        for (SourceAggregate agg : state.aggregates.values()) {
+            merged.totalRecords += agg.recordCount;
+            merged.totalCostUsd += agg.totalCostUsd;
+            merged.untaggedSpendUsd += agg.untaggedSpendUsd;
+
+            agg.daily.forEach((date, d) -> merged.daily
+                    .computeIfAbsent(date, k -> new DailyAgg())
+                    .merge(d));
+
+            agg.serviceEnv.forEach((key, se) -> merged.serviceEnv
+                    .computeIfAbsent(key, k -> new ServiceEnvAgg(se.service, se.environment))
+                    .merge(se));
+
+            agg.resources.forEach((key, res) -> merged.resources
+                    .computeIfAbsent(key, k -> new ResourceAgg(
+                            res.latestDate, res.accountId, res.region, res.environment,
+                            res.service, res.resourceId, res.resourceType, res.ownerTag, res.state))
+                    .merge(res));
         }
+        return merged;
+    }
 
-        Map<String, InventoryRecord> inventoryMap = new LinkedHashMap<>();
-        for (InventoryRecord item : state.inventory) {
-            inventoryMap.putIfAbsent(joinKey(item.date(), item.shift(), item.plantId()), item);
-        }
+    private List<CorrelatedCloudRow> evaluateResources(Map<String, ResourceAgg> resourceMap) {
+        List<CorrelatedCloudRow> rows = new ArrayList<>(resourceMap.size());
 
-        Map<String, EnergyLogisticsRecord> energyMap = new LinkedHashMap<>();
-        for (EnergyLogisticsRecord e : state.energyLogistics) {
-            energyMap.putIfAbsent(joinKey(e.date(), e.shift(), e.plantId()), e);
-        }
+        for (ResourceAgg r : resourceMap.values()) {
+            double avgCpu = r.cpuSamples > 0 ? round2(r.cpuSum / r.cpuSamples) : 0.0;
+            int avgIdle = r.samples > 0 ? (int) Math.round((double) r.idleHoursSum / r.samples) : 0;
+            double avgError = r.samples > 0 ? round2(r.errorRateSum / r.samples) : 0.0;
+            double avgNetGb = r.samples > 0 ? round2(r.networkGbSum / r.samples) : 0.0;
+            boolean untagged = "untagged".equalsIgnoreCase(r.ownerTag);
+            boolean nonProd = "dev".equals(r.environment) || "staging".equals(r.environment) || "qa".equals(r.environment);
 
-        List<String> allKeys = new ArrayList<>();
-        invoiceMap.keySet().forEach(allKeys::add);
-        if (allKeys.isEmpty()) {
-            inventoryMap.keySet().forEach(allKeys::add);
-        }
-        if (allKeys.isEmpty()) {
-            energyMap.keySet().forEach(allKeys::add);
-        }
-
-        List<RawJoined> rawJoined = new ArrayList<>();
-        for (String key : allKeys) {
-            InvoiceRecord inv = invoiceMap.get(key);
-            InventoryRecord item = inventoryMap.get(key);
-            EnergyLogisticsRecord eng = energyMap.get(key);
-
-            int presentSources = (inv != null ? 1 : 0) + (item != null ? 1 : 0) + (eng != null ? 1 : 0);
-            if (presentSources < 2) {
-                continue;
-            }
-
-            String date = inv != null ? inv.date() : (item != null ? item.date() : eng.date());
-            String dayOfWeek = inv != null ? inv.dayOfWeek() : (item != null ? item.dayOfWeek() : eng.dayOfWeek());
-            String shift = inv != null ? inv.shift() : (item != null ? item.shift() : eng.shift());
-            String plantId = inv != null ? inv.plantId() : (item != null ? item.plantId() : eng.plantId());
-            String supplier = inv != null ? inv.supplier() : "N/D";
-            double amount = inv != null ? inv.amountMxn() : (item != null ? item.consumedQty() * item.unitCostMxn() : 0.0);
-            int consumed = item != null ? item.consumedQty() : (inv != null ? inv.unitsBilled() : 0);
-            int waste = item != null ? item.wasteQty() : 0;
-            double kwh = eng != null ? eng.kwhConsumed() : 0.0;
-            int deliveries = eng != null ? eng.deliveriesCompleted() : 0;
-            int idleMinutes = eng != null ? eng.idleMinutes() : 0;
-
-            rawJoined.add(new RawJoined(
-                    date, dayOfWeek, shift, plantId, supplier,
-                    amount, consumed, waste, kwh, deliveries, idleMinutes));
-        }
-
-        if (rawJoined.isEmpty()) {
-            return List.of();
-        }
-
-        double avgSpend = rawJoined.stream().mapToDouble(RawJoined::amount).average().orElse(1.0);
-        double avgWasteRatio = rawJoined.stream()
-                .mapToDouble(r -> r.consumed > 0 ? (double) r.waste / r.consumed : 0.0)
-                .average().orElse(0.05);
-        double avgKwhPerDelivery = rawJoined.stream()
-                .filter(r -> r.deliveries > 0)
-                .mapToDouble(r -> r.kwh / r.deliveries)
-                .average().orElse(13.0);
-
-        List<CorrelatedOperationRow> scored = new ArrayList<>();
-        for (RawJoined r : rawJoined) {
-            double costPerDelivery = r.deliveries > 0 ? round2(r.amount / r.deliveries) : round2(r.amount);
-            double kwhPerDelivery = r.deliveries > 0 ? round2(r.kwh / r.deliveries) : round2(r.kwh);
-            double wasteRatio = r.consumed > 0 ? (double) r.waste / r.consumed : 0.0;
-
-            double spendRatio = avgSpend > 0 ? r.amount / avgSpend : 1.0;
-            double kwhRatio = avgKwhPerDelivery > 0 ? kwhPerDelivery / avgKwhPerDelivery : 1.0;
-            double wasteSpike = avgWasteRatio > 0 ? wasteRatio / avgWasteRatio : 1.0;
-
-            double score = round2(((spendRatio - 1.0) * 42.0)
-                    + ((kwhRatio - 1.0) * 35.0)
-                    + ((wasteSpike - 1.0) * 20.0)
-                    + (r.idleMinutes > 45 ? 18.0 : 0.0));
-            score = Math.max(0.0, Math.min(100.0, score));
-
+            double wasteUsd = 0.0;
+            double score = 0.0;
+            String wasteCategory = "Operación Óptima";
             List<String> reasons = new ArrayList<>();
-            if (spendRatio >= 1.20 && r.deliveries <= 44) {
-                reasons.add(String.format("Sobregasto +%.0f%% sin alza en entregas", (spendRatio - 1.0) * 100));
-            }
-            if (wasteSpike >= 2.0 && r.waste > 8) {
-                reasons.add(String.format("Merma elevada (%d uds)", r.waste));
-            }
-            if (kwhRatio >= 1.35 || r.idleMinutes >= 60) {
-                reasons.add(String.format("Energía ociosa (%.1f kWh/entrega, %d min paro)", kwhPerDelivery, r.idleMinutes));
-            }
-            boolean anomalous = !reasons.isEmpty() || score >= 35.0;
-            String reasonText = reasons.isEmpty() ? "Operación dentro de parámetro" : String.join(" • ", reasons);
 
-            scored.add(new CorrelatedOperationRow(
-                    r.date,
-                    r.dayOfWeek,
-                    r.shift,
-                    r.plantId,
-                    r.supplier,
-                    round2(r.amount),
-                    r.consumed,
-                    r.waste,
-                    round2(r.kwh),
-                    r.deliveries,
-                    r.idleMinutes,
-                    costPerDelivery,
-                    kwhPerDelivery,
-                    score,
+            String svcLower = r.service.toLowerCase(Locale.ROOT);
+
+            if ("unattached".equals(r.state) || "unused".equals(r.state)
+                    || (svcLower.contains("elb") && r.requestsSum == 0)) {
+                wasteUsd = r.costUsd;
+                wasteCategory = CAT_ZOMBIES_UNTAGGED;
+                score = Math.max(score, 92.0);
+                reasons.add("Recurso huérfano/zombi (" + r.state + ") sin tráfico activo");
+            } else if (svcLower.contains("bedrock")) {
+                boolean premiumModel = r.resourceType.toLowerCase(Locale.ROOT).contains("sonnet")
+                        || r.resourceType.toLowerCase(Locale.ROOT).contains("opus");
+                if (premiumModel && r.tokensSum > 1_000_000L * Math.max(1, r.samples / 3)) {
+                    wasteUsd = round2(r.costUsd * 0.58);
+                    wasteCategory = CAT_BEDROCK_TOKENS;
+                    score = Math.max(score, 84.0);
+                    reasons.add(String.format("Pico de %,d tokens en %s sin model routing/caché", r.tokensSum, r.resourceType));
+                }
+            } else if (svcLower.contains("nat") && avgNetGb >= 180.0) {
+                wasteUsd = round2(r.networkGbSum * 0.045 * 0.72);
+                wasteCategory = CAT_NET_SERVERLESS_LOGS;
+                score = Math.max(score, 86.0);
+                reasons.add(String.format("Tráfico saliente %.0f GB vía NAT Gateway sin VPC Endpoint", r.networkGbSum));
+            } else if (svcLower.contains("lambda") && avgError >= 18.0) {
+                wasteUsd = round2(r.costUsd * Math.min(0.75, avgError / 100.0));
+                wasteCategory = CAT_NET_SERVERLESS_LOGS;
+                score = Math.max(score, 88.0);
+                reasons.add(String.format("Tormenta de reintentos Lambda (%.1f%% error rate)", avgError));
+            } else if (svcLower.contains("cloudwatch")
+                    && (r.resourceType.toLowerCase(Locale.ROOT).contains("noretention") || avgNetGb >= 25.0)) {
+                wasteUsd = round2(r.costUsd * 0.55);
+                wasteCategory = CAT_NET_SERVERLESS_LOGS;
+                score = Math.max(score, 78.0);
+                reasons.add("Log Group sin retención con ingesta debug desbordada");
+            } else if (svcLower.contains("s3") && r.resourceType.toLowerCase(Locale.ROOT).contains("nolifecycle")) {
+                wasteUsd = round2(r.costUsd * 0.48);
+                wasteCategory = CAT_ZOMBIES_UNTAGGED;
+                score = Math.max(score, 70.0);
+                reasons.add("Objetos fríos en S3 Standard sin política de Lifecycle");
+            } else if ((svcLower.contains("ec2") || svcLower.contains("rds")) && nonProd
+                    && (avgIdle >= 12 || (avgCpu > 0 && avgCpu < 12.0))) {
+                double ratio = (avgCpu > 0 && avgCpu < 12.0 && avgIdle >= 12) ? 0.65 : 0.50;
+                wasteUsd = round2(r.costUsd * ratio);
+                wasteCategory = CAT_IDLE_RIGHTSIZING;
+                score = Math.max(score, 80.0 + Math.min(15.0, (12.0 - avgCpu)));
+                reasons.add(String.format("Entorno %s (%s) 24/7 con CPU %.1f%% y %dh ociosas/día",
+                        r.environment, r.resourceType, avgCpu, avgIdle));
+            } else if (svcLower.contains("billing") && (avgNetGb >= 120.0 || r.tokensSum > 100_000)) {
+                wasteUsd = round2(r.costUsd * 0.35);
+                wasteCategory = svcLower.contains("bedrock") || r.tokensSum > 0
+                        ? CAT_BEDROCK_TOKENS
+                        : CAT_NET_SERVERLESS_LOGS;
+                score = Math.max(score, 62.0);
+                reasons.add("Desviación en línea de facturación CUR");
+            }
+
+            if (untagged) {
+                if (wasteUsd == 0.0) {
+                    wasteUsd = round2(r.costUsd * 0.15);
+                    wasteCategory = CAT_ZOMBIES_UNTAGGED;
+                }
+                score = Math.min(100.0, score + 8.0);
+                reasons.add("Sin tag Owner (Sin gobierno)");
+            }
+
+            boolean anomalous = !reasons.isEmpty() && score >= 35.0;
+            String reasonText = reasons.isEmpty() ? "Consumo dentro de línea base FinOps" : String.join(" • ", reasons);
+
+            rows.add(new CorrelatedCloudRow(
+                    r.latestDate,
+                    r.accountId,
+                    r.region,
+                    r.environment,
+                    r.service,
+                    r.resourceId,
+                    r.resourceType,
+                    r.ownerTag,
+                    r.state,
+                    round2(r.costUsd),
+                    round2(wasteUsd),
+                    avgCpu,
+                    avgIdle,
+                    r.requestsSum,
+                    r.tokensSum,
+                    wasteCategory,
+                    round2(Math.min(100.0, score)),
                     anomalous,
                     reasonText));
         }
 
-        scored.sort(Comparator.comparing(CorrelatedOperationRow::date).reversed()
-                .thenComparing(CorrelatedOperationRow::anomalyScore, Comparator.reverseOrder()));
-        return scored;
+        rows.sort(Comparator.comparingDouble(CorrelatedCloudRow::anomalyScore).reversed()
+                .thenComparing(Comparator.comparingDouble(CorrelatedCloudRow::estimatedWasteUsd).reversed()));
+        return rows;
     }
 
-    private RadarKpis computeKpis(List<CorrelatedOperationRow> rows) {
-        double totalSpend = rows.stream().mapToDouble(CorrelatedOperationRow::invoiceAmountMxn).sum();
-        int totalWaste = rows.stream().mapToInt(CorrelatedOperationRow::wasteQty).sum();
-        int totalDeliveries = rows.stream().mapToInt(CorrelatedOperationRow::deliveriesCompleted).sum();
-        int anomalyCount = (int) rows.stream().filter(CorrelatedOperationRow::anomalous).count();
+    private RadarKpis computeKpis(MergedMetrics merged, List<CorrelatedCloudRow> evaluatedResources) {
+        double totalSpend = round2(merged.totalCostUsd);
+        double totalWaste = round2(evaluatedResources.stream()
+                .mapToDouble(CorrelatedCloudRow::estimatedWasteUsd)
+                .sum());
+        double wastePct = totalSpend > 0 ? round2((totalWaste / totalSpend) * 100.0) : 0.0;
+        double annualizedSavings = round2(totalWaste * 12.0);
+        int anomaliesCount = (int) evaluatedResources.stream().filter(CorrelatedCloudRow::anomalous).count();
 
-        double medianBaselineSpend = rows.stream()
-                .filter(r -> !r.anomalous())
-                .mapToDouble(CorrelatedOperationRow::invoiceAmountMxn)
-                .average()
-                .orElse(totalSpend / Math.max(1, rows.size()));
+        return new RadarKpis(
+                totalSpend,
+                totalWaste,
+                wastePct,
+                annualizedSavings,
+                round2(merged.untaggedSpendUsd),
+                merged.totalRecords,
+                evaluatedResources.size(),
+                anomaliesCount);
+    }
 
-        double baselineKwhPerDelivery = rows.stream()
-                .filter(r -> !r.anomalous() && r.deliveriesCompleted() > 0)
-                .mapToDouble(CorrelatedOperationRow::kwhPerDelivery)
-                .average()
-                .orElse(12.8);
+    private List<DailySpendPoint> buildDailyTrend(Map<String, DailyAgg> dailyMap) {
+        if (dailyMap.isEmpty()) {
+            return List.of();
+        }
+        double[] values = dailyMap.values().stream().mapToDouble(d -> d.costUsd).toArray();
+        double median = computeMedian(values);
+        double[] absDevs = Arrays.stream(values).map(v -> Math.abs(v - median)).toArray();
+        double mad = Math.max(1.0, computeMedian(absDevs));
 
-        double leakage = 0.0;
-        for (CorrelatedOperationRow r : rows) {
-            if (!r.anomalous()) {
-                continue;
+        List<DailySpendPoint> points = new ArrayList<>(dailyMap.size());
+        for (Map.Entry<String, DailyAgg> entry : dailyMap.entrySet()) {
+            double actual = round2(entry.getValue().costUsd);
+            double zRobust = 0.6745 * (actual - median) / mad;
+            boolean anomalous = zRobust >= 1.5 || actual > median * 1.18;
+            points.add(new DailySpendPoint(
+                    entry.getKey(),
+                    actual,
+                    round2(median),
+                    round2(Math.max(0.0, actual - median)),
+                    anomalous));
+        }
+        return points;
+    }
+
+    private List<ServiceEfficiencyPoint> buildServiceEfficiency(
+            Map<String, ServiceEnvAgg> serviceEnvMap,
+            List<CorrelatedCloudRow> evaluatedResources) {
+        Map<String, Double> wasteBySvcEnv = new HashMap<>();
+        Map<String, Integer> anomaliesBySvcEnv = new HashMap<>();
+        for (CorrelatedCloudRow row : evaluatedResources) {
+            String key = row.service() + "|" + row.environment();
+            wasteBySvcEnv.merge(key, row.estimatedWasteUsd(), Double::sum);
+            if (row.anomalous()) {
+                anomaliesBySvcEnv.merge(key, 1, Integer::sum);
             }
-            double spendExcess = Math.max(0.0, r.invoiceAmountMxn() - medianBaselineSpend);
-            double expectedKwh = baselineKwhPerDelivery * Math.max(1, r.deliveriesCompleted());
-            double energyExcessMxn = Math.max(0.0, r.kwhConsumed() - expectedKwh) * KWH_COST_MXN;
-            double idleFuelLossMxn = (r.idleMinutes() / 60.0) * 4.5 * FUEL_COST_MXN;
-            leakage += spendExcess + energyExcessMxn + idleFuelLossMxn;
         }
 
-        double leakagePct = totalSpend > 0 ? round2((leakage / totalSpend) * 100.0) : 0.0;
-        return new RadarKpis(
-                round2(totalSpend),
-                round2(leakage),
-                leakagePct,
-                totalWaste,
-                totalDeliveries,
-                rows.size(),
-                anomalyCount);
+        return serviceEnvMap.values().stream()
+                .map(se -> {
+                    String key = se.service + "|" + se.environment;
+                    double waste = round2(wasteBySvcEnv.getOrDefault(key, 0.0));
+                    int anomCount = anomaliesBySvcEnv.getOrDefault(key, 0);
+                    double util = se.cpuSamples > 0
+                            ? round2(se.cpuSum / se.cpuSamples)
+                            : (se.costUsd > 0 ? round2(Math.max(5.0, 100.0 - (waste / se.costUsd) * 100.0)) : 50.0);
+                    return new ServiceEfficiencyPoint(
+                            se.service,
+                            se.environment,
+                            round2(se.costUsd),
+                            waste,
+                            util,
+                            anomCount,
+                            waste > 0 && (waste / Math.max(1.0, se.costUsd)) >= 0.25);
+                })
+                .sorted(Comparator.comparingDouble(ServiceEfficiencyPoint::wasteCostUsd).reversed())
+                .limit(12)
+                .toList();
     }
 
-    private List<ExecutiveFinding> buildDeterministicFindings(
-            List<CorrelatedOperationRow> rows,
+    private List<WasteCategoryPoint> buildWasteCategories(List<CorrelatedCloudRow> evaluatedResources) {
+        Map<String, Double> byCat = new LinkedHashMap<>();
+        byCat.put(CAT_IDLE_RIGHTSIZING, 0.0);
+        byCat.put(CAT_NET_SERVERLESS_LOGS, 0.0);
+        byCat.put(CAT_BEDROCK_TOKENS, 0.0);
+        byCat.put(CAT_ZOMBIES_UNTAGGED, 0.0);
+
+        for (CorrelatedCloudRow r : evaluatedResources) {
+            if (r.estimatedWasteUsd() > 0 && byCat.containsKey(r.wasteCategory())) {
+                byCat.merge(r.wasteCategory(), r.estimatedWasteUsd(), Double::sum);
+            }
+        }
+
+        double total = Math.max(1.0, byCat.values().stream().mapToDouble(Double::doubleValue).sum());
+        return byCat.entrySet().stream()
+                .map(e -> new WasteCategoryPoint(
+                        e.getKey(),
+                        round2(e.getValue()),
+                        round2((e.getValue() / total) * 100.0)))
+                .toList();
+    }
+
+    private List<ExecutiveFinding> buildFinOpsFindings(
+            RadarKpis kpis,
+            List<DailySpendPoint> dailyTrend,
+            List<CorrelatedCloudRow> evaluatedResources,
+            List<WasteCategoryPoint> wasteByCategory,
             WorkspaceState state) {
-        double normalSpend = rows.stream()
-                .filter(r -> !r.anomalous())
-                .mapToDouble(CorrelatedOperationRow::invoiceAmountMxn)
-                .average()
-                .orElse(16000.0);
-        double normalDeliveries = rows.stream()
-                .filter(r -> !r.anomalous())
-                .mapToDouble(CorrelatedOperationRow::deliveriesCompleted)
-                .average()
-                .orElse(43.0);
-        double normalWaste = rows.stream()
-                .filter(r -> !r.anomalous())
-                .mapToDouble(CorrelatedOperationRow::wasteQty)
-                .average()
-                .orElse(4.5);
-        double normalKwhPerDelivery = rows.stream()
-                .filter(r -> !r.anomalous() && r.deliveriesCompleted() > 0)
-                .mapToDouble(CorrelatedOperationRow::kwhPerDelivery)
-                .average()
-                .orElse(12.8);
 
-        // Hallazgo 1: Cruce Día de la semana x Turno (ej. Martes + Nocturno)
-        Map<String, List<CorrelatedOperationRow>> byDayShift = rows.stream()
-                .collect(Collectors.groupingBy(r -> r.dayOfWeek() + "|" + r.shift()));
+        Map<String, Double> catTotals = wasteByCategory.stream()
+                .collect(LinkedHashMap::new, (m, c) -> m.put(c.category(), c.amountUsd()), Map::putAll);
 
-        var worstDayShift = byDayShift.entrySet().stream()
-                .max(Comparator.comparingDouble(entry -> {
-                    double avgS = entry.getValue().stream().mapToDouble(CorrelatedOperationRow::invoiceAmountMxn).average().orElse(0);
-                    double avgW = entry.getValue().stream().mapToDouble(CorrelatedOperationRow::wasteQty).average().orElse(0);
-                    return (avgS - normalSpend) * entry.getValue().size() + (avgW - normalWaste) * 150.0;
-                }))
-                .orElseThrow();
+        double idleWaste = catTotals.getOrDefault(CAT_IDLE_RIGHTSIZING, 0.0);
+        double netLogsWaste = catTotals.getOrDefault(CAT_NET_SERVERLESS_LOGS, 0.0);
+        double bedrockWaste = catTotals.getOrDefault(CAT_BEDROCK_TOKENS, 0.0);
+        double zombieWaste = catTotals.getOrDefault(CAT_ZOMBIES_UNTAGGED, 0.0);
 
-        List<CorrelatedOperationRow> dsRows = worstDayShift.getValue();
-        String[] dsParts = worstDayShift.getKey().split("\\|");
-        String targetDay = dsParts[0];
-        String targetShift = dsParts.length > 1 ? dsParts[1] : "Nocturno";
-        double dsAvgSpend = dsRows.stream().mapToDouble(CorrelatedOperationRow::invoiceAmountMxn).average().orElse(normalSpend);
-        double dsAvgDeliveries = dsRows.stream().mapToDouble(CorrelatedOperationRow::deliveriesCompleted).average().orElse(normalDeliveries);
-        double dsAvgWaste = dsRows.stream().mapToDouble(CorrelatedOperationRow::wasteQty).average().orElse(normalWaste);
-        double spendJumpPct = normalSpend > 0 ? round2(((dsAvgSpend - normalSpend) / normalSpend) * 100.0) : 0.0;
-        double delivDeltaPct = normalDeliveries > 0 ? round2(((dsAvgDeliveries - normalDeliveries) / normalDeliveries) * 100.0) : 0.0;
-        double dsImpactMxn = round2(Math.max(0.0, (dsAvgSpend - normalSpend) * dsRows.size())
-                + Math.max(0.0, (dsAvgWaste - normalWaste) * 180.0 * dsRows.size()));
+        List<CorrelatedCloudRow> idleRows = evaluatedResources.stream()
+                .filter(r -> CAT_IDLE_RIGHTSIZING.equals(r.wasteCategory()) && r.estimatedWasteUsd() > 0)
+                .toList();
+        double avgIdleCpu = idleRows.stream().mapToDouble(CorrelatedCloudRow::avgCpuPct).average().orElse(6.2);
 
-        ExecutiveFinding finding1 = new ExecutiveFinding(
+        List<CorrelatedCloudRow> netRows = evaluatedResources.stream()
+                .filter(r -> CAT_NET_SERVERLESS_LOGS.equals(r.wasteCategory()) && r.estimatedWasteUsd() > 0)
+                .toList();
+
+        List<CorrelatedCloudRow> bedrockRows = evaluatedResources.stream()
+                .filter(r -> CAT_BEDROCK_TOKENS.equals(r.wasteCategory()) && r.estimatedWasteUsd() > 0)
+                .toList();
+        long totalBedrockTokens = bedrockRows.stream().mapToLong(CorrelatedCloudRow::tokensUsed).sum();
+
+        List<CorrelatedCloudRow> zombieRows = evaluatedResources.stream()
+                .filter(r -> CAT_ZOMBIES_UNTAGGED.equals(r.wasteCategory()) && r.estimatedWasteUsd() > 0)
+                .toList();
+
+        long anomalousDays = dailyTrend.stream().filter(DailySpendPoint::anomalous).count();
+
+        ExecutiveFinding fIdle = new ExecutiveFinding(
                 1,
                 "CRITICO",
-                String.format("Turno %s los %s dispara el gasto +%.0f%% sin más entregas", targetShift, targetDay, spendJumpPct),
+                String.format("EC2 y RDS No-Prod operando 24/7 al %.1f%% CPU desperdician $%,.0f USD", avgIdleCpu, Math.max(idleWaste, 1.0)),
                 String.format(
-                        "Cada vez que el turno %s opera los %s, el gasto promedio de insumos sube %.1f%% ($%,.0f vs $%,.0f MXN base) mientras las entregas varían %.1f%% (%.1f vs %.1f).",
-                        targetShift, targetDay, spendJumpPct, dsAvgSpend, normalSpend, delivDeltaPct, dsAvgDeliveries, normalDeliveries),
-                String.format(
-                        "Al cruzar Facturas CSV con Inventario y Logística JSON se detecta que en %s (%s) la merma de insumos salta a %.1f unidades/turno (%.1fx sobre el promedio) y los minutos ociosos superan los %.0f min.",
-                        targetDay, targetShift, dsAvgWaste, Math.max(1.0, dsAvgWaste / Math.max(1.0, normalWaste)),
-                        dsRows.stream().mapToInt(CorrelatedOperationRow::idleMinutes).average().orElse(0)),
-                String.format(
-                        "Auditar las requisiciones de material del turno %s los %s, establecer tope de despacho por orden de entrega y revisar calibración de sellado/empaque antes de iniciar turno.",
-                        targetShift, targetDay),
-                dsImpactMxn,
-                spendJumpPct,
-                List.of("Facturas CSV", "Inventario JSON", "Energía & Logística JSON"),
-                String.format("""
-                        SELECT day_of_week, shift, COUNT(*) AS turnos,
-                               ROUND(AVG(amount_mxn), 2) AS gasto_prom,
-                               ROUND(AVG(waste_qty), 1) AS merma_prom,
-                               ROUND(AVG(deliveries_completed), 1) AS entregas_prom
-                        FROM radar_fugas_db.vw_cruce_operativo_diario
-                        WHERE day_of_week = '%s' AND shift = '%s'
-                        GROUP BY day_of_week, shift;""", targetDay, targetShift),
+                        "Se detectaron %d recursos EC2 y RDS en entornos dev/staging con CPU promedio de %.1f%% operando 24/7 sin apagado automático.",
+                        idleRows.size(), avgIdleCpu),
+                "El cruce entre facturación CUR, inventario y métricas CloudWatch evidencia instancias m6i.2xlarge/db.r6g.2xlarge sobredimensionadas facturando madrugadas y fines de semana.",
+                "Aplicar AWS Instance Scheduler (apagado 20:00–07:00 y fines de semana) y rightsizing de 2xlarge a large (`aws ec2 modify-instance-attribute`).",
+                round2(idleWaste),
+                round2(idleWaste * 12.0),
+                62.5,
+                List.of("AWS Billing CUR", "Amazon EC2", "Amazon RDS"),
+                """
+                SELECT service, environment, resource_type,
+                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                       ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd,
+                       ROUND(AVG(avg_cpu_pct), 2) AS cpu_prom_pct
+                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                WHERE service IN ('EC2', 'RDS') AND environment IN ('dev', 'staging')
+                GROUP BY service, environment, resource_type
+                ORDER BY desperdicio_usd DESC;""",
                 Map.of(
-                        "Gasto promedio", String.format("$%,.0f MXN", dsAvgSpend),
-                        "Merma promedio", String.format("%.1f uds/turno", dsAvgWaste),
-                        "Entregas promedio", String.format("%.1f / turno", dsAvgDeliveries),
-                        "Ocurrencias detectadas", String.valueOf(dsRows.size())));
+                        "Recursos afectados", String.valueOf(idleRows.size()),
+                        "CPU promedio", String.format("%.1f%%", avgIdleCpu),
+                        "Desperdicio periodo", String.format("$%,.0f USD", idleWaste),
+                        "Ahorro anual", String.format("$%,.0f USD", idleWaste * 12)));
 
-        // Hallazgo 2: Desperdicio energético y tiempos muertos vs entregas por Planta x Turno
-        Map<String, List<CorrelatedOperationRow>> byPlantShift = rows.stream()
-                .collect(Collectors.groupingBy(r -> r.plantId() + "|" + r.shift()));
-
-        var worstEnergy = byPlantShift.entrySet().stream()
-                .max(Comparator.comparingDouble(entry -> {
-                    double avgKwhDel = entry.getValue().stream().mapToDouble(CorrelatedOperationRow::kwhPerDelivery).average().orElse(0);
-                    double avgIdle = entry.getValue().stream().mapToDouble(CorrelatedOperationRow::idleMinutes).average().orElse(0);
-                    return (avgKwhDel - normalKwhPerDelivery) * 100.0 + avgIdle;
-                }))
-                .orElseThrow();
-
-        List<CorrelatedOperationRow> engRows = worstEnergy.getValue();
-        String[] psParts = worstEnergy.getKey().split("\\|");
-        String targetPlant = psParts[0];
-        String engShift = psParts.length > 1 ? psParts[1] : "Nocturno";
-        double avgKwhDel = engRows.stream().mapToDouble(CorrelatedOperationRow::kwhPerDelivery).average().orElse(normalKwhPerDelivery);
-        double avgIdle = engRows.stream().mapToDouble(CorrelatedOperationRow::idleMinutes).average().orElse(0);
-        double avgEngDeliveries = engRows.stream().mapToDouble(CorrelatedOperationRow::deliveriesCompleted).average().orElse(normalDeliveries);
-        double kwhJumpPct = normalKwhPerDelivery > 0
-                ? round2(((avgKwhDel - normalKwhPerDelivery) / normalKwhPerDelivery) * 100.0)
-                : 0.0;
-        double engImpactMxn = round2(engRows.stream()
-                .mapToDouble(r -> Math.max(0.0, r.kwhConsumed() - normalKwhPerDelivery * Math.max(1, r.deliveriesCompleted())) * KWH_COST_MXN
-                        + (r.idleMinutes() / 60.0) * 4.5 * FUEL_COST_MXN)
-                .sum());
-
-        ExecutiveFinding finding2 = new ExecutiveFinding(
+        double combinedAnomalyWaste = round2(netLogsWaste + bedrockWaste);
+        ExecutiveFinding fNetBedrock = new ExecutiveFinding(
                 2,
                 "ALTO",
-                String.format("Consumo eléctrico ocioso (+%.0f%% kWh/entrega) en %s (%s)", kwhJumpPct, targetPlant, engShift),
+                String.format("Picos en Bedrock, NAT Gateway, Lambda y CloudWatch generan $%,.0f USD de fuga", combinedAnomalyWaste),
                 String.format(
-                        "En %s durante el turno %s se consumen %.1f kWh por entrega (vs %.1f kWh base), acumulando %.0f min muertos promedio por jornada.",
-                        targetPlant, engShift, avgKwhDel, normalKwhPerDelivery, avgIdle),
-                "El cruce entre telemetría energética (JSON) y despachos logísticos evidencia equipos de refrigeración y bandas encendidos en ventanas de baja salida (<= "
-                        + Math.round(avgEngDeliveries) + " entregas), elevando el recibo eléctrico y combustible en ralentí.",
-                String.format(
-                        "Programar apagado escalonado de compresores y consolidar ventanas de despacho en %s (%s) para recortar el consumo base ocioso.",
-                        targetPlant, engShift),
-                Math.max(engImpactMxn, 4500.0),
-                kwhJumpPct,
-                List.of("Energía & Logística JSON", "Facturas CSV"),
-                String.format("""
-                        SELECT plant_id, shift,
-                               ROUND(AVG(kwh_por_entrega), 2) AS kwh_por_entrega,
-                               ROUND(AVG(idle_minutes), 1) AS min_ociosos,
-                               ROUND(AVG(deliveries_completed), 1) AS entregas_prom
-                        FROM radar_fugas_db.vw_cruce_operativo_diario
-                        WHERE plant_id = '%s' AND shift = '%s'
-                        GROUP BY plant_id, shift;""", targetPlant, engShift),
+                        "Se identificaron %d días anómalos por tráfico saliente vía NAT Gateway, reintentos Lambda, logs sin retención y %,d tokens en Bedrock.",
+                        anomalousDays, totalBedrockTokens),
+                "Tráfico hacia S3 saliendo por NAT Gateway ($0.045/GB), bucles de error en Lambda, Log Groups debug sin expiración y uso de Claude Sonnet en prompts simples.",
+                "Crear VPC Gateway Endpoint gratuito para S3, fijar retención de 14 días en CloudWatch Logs y habilitar routing hacia Haiku/Nova Lite + Prompt Caching en Bedrock.",
+                combinedAnomalyWaste,
+                round2(combinedAnomalyWaste * 12.0),
+                48.4,
+                List.of("NAT Gateway", "AWS Lambda", "CloudWatch", "Amazon Bedrock"),
+                """
+                SELECT date, service, resource_id,
+                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                       ROUND(SUM(estimated_waste_usd), 2) AS fuga_usd
+                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                WHERE service IN ('NAT Gateway', 'Lambda', 'CloudWatch', 'Amazon Bedrock')
+                GROUP BY date, service, resource_id
+                ORDER BY fuga_usd DESC LIMIT 20;""",
                 Map.of(
-                        "Intensidad energética", String.format("%.1f kWh/entrega", avgKwhDel),
-                        "Tiempo muerto prom.", String.format("%.0f min", avgIdle),
-                        "Entregas promedio", String.format("%.1f / turno", avgEngDeliveries),
-                        "Desperdicio estimado", String.format("$%,.0f MXN", Math.max(engImpactMxn, 4500.0))));
+                        "Días anómalos", String.valueOf(anomalousDays),
+                        "Recursos Red/Lambda/Logs", String.valueOf(netRows.size()),
+                        "Tokens Bedrock", String.format("%,d", totalBedrockTokens),
+                        "Fuga combinada", String.format("$%,.0f USD", combinedAnomalyWaste)));
 
-        // Hallazgo 3: Sobrecosto por proveedor y desviación de costo unitario en Facturas vs Inventario
-        double avgUnitCost = state.invoices.stream()
-                .mapToDouble(InvoiceRecord::unitCostMxn)
-                .average()
-                .orElse(142.0);
-
-        Map<String, List<InvoiceRecord>> bySupplier = state.invoices.stream()
-                .collect(Collectors.groupingBy(InvoiceRecord::supplier));
-
-        var worstSupplier = bySupplier.entrySet().stream()
-                .max(Comparator.comparingDouble(entry -> {
-                    double supAvg = entry.getValue().stream().mapToDouble(InvoiceRecord::unitCostMxn).average().orElse(avgUnitCost);
-                    int units = entry.getValue().stream().mapToInt(InvoiceRecord::unitsBilled).sum();
-                    return Math.max(0.0, supAvg - avgUnitCost) * units;
-                }))
-                .orElse(null);
-
-        String supName = worstSupplier != null ? worstSupplier.getKey() : "Proveedor Nocturno";
-        List<InvoiceRecord> supInvoices = worstSupplier != null ? worstSupplier.getValue() : List.of();
-        double supAvgCost = supInvoices.stream().mapToDouble(InvoiceRecord::unitCostMxn).average().orElse(avgUnitCost);
-        double baselineOtherCost = state.invoices.stream()
-                .filter(i -> !i.supplier().equals(supName))
-                .mapToDouble(InvoiceRecord::unitCostMxn)
-                .average()
-                .orElse(avgUnitCost);
-        double unitOverchargePct = baselineOtherCost > 0
-                ? round2(((supAvgCost - baselineOtherCost) / baselineOtherCost) * 100.0)
-                : 0.0;
-        int supUnits = supInvoices.stream().mapToInt(InvoiceRecord::unitsBilled).sum();
-        double supExcessMxn = round2(Math.max(0.0, (supAvgCost - baselineOtherCost) * supUnits));
-
-        ExecutiveFinding finding3 = new ExecutiveFinding(
+        ExecutiveFinding fZombies = new ExecutiveFinding(
                 3,
-                unitOverchargePct >= 20 ? "ALTO" : "MEDIO",
-                String.format("Sobreprecio de %s (+%.0f%% costo unitario) y merma asociada", supName, Math.max(0.0, unitOverchargePct)),
+                "ALTO",
+                String.format("Recursos zombis (EBS/ELB/S3) y $%,.0f USD sin etiqueta Owner", kpis.untaggedSpendUsd()),
                 String.format(
-                        "Las facturas de %s registran un costo unitario de $%.2f MXN frente a $%.2f MXN del resto de proveedores (+%.1f%%), concentrándose en turnos de baja supervisión.",
-                        supName, supAvgCost, baselineOtherCost, Math.max(0.0, unitOverchargePct)),
-                "La conciliación Facturas CSV × Inventario JSON revela compras urgentes fuera de contrato marco con tasa de merma superior al estándar operativo.",
-                String.format(
-                        "Bloquear órdenes de compra spot con %s sin autorización financiera y migrar el volumen recurrente al proveedor con tarifa base ($%.2f/ud).",
-                        supName, baselineOtherCost),
-                Math.max(supExcessMxn, 3200.0),
-                Math.max(0.0, unitOverchargePct),
-                List.of("Facturas CSV", "Inventario JSON"),
-                String.format("""
-                        SELECT supplier, shift, COUNT(*) AS facturas,
-                               ROUND(AVG(unit_cost_mxn), 2) AS costo_unitario_prom,
-                               SUM(waste_qty) AS merma_total
-                        FROM radar_fugas_db.vw_cruce_operativo_diario
-                        WHERE supplier = '%s'
-                        GROUP BY supplier, shift;""", supName),
+                        "%d recursos huérfanos (volúmenes EBS unattached, ELB sin tráfico, S3 sin Lifecycle) y gasto sin tag Owner suman $%,.0f USD de desperdicio.",
+                        zombieRows.size(), zombieWaste),
+                "Aprovisionamiento manual en cuentas de desarrollo sin políticas Tag Enforcement ni reglas de ciclo de vida S3/EBS tras destruir entornos de prueba.",
+                "Eliminar volúmenes EBS `available` tras snapshot (`aws ec2 delete-volume`), borrar ELB con 0 requests, activar S3 Intelligent-Tiering y exigir tag `Owner` vía AWS Config.",
+                round2(zombieWaste),
+                round2(zombieWaste * 12.0),
+                35.0,
+                List.of("Amazon EBS", "ELB & EIP", "Amazon S3", "AWS Billing CUR"),
+                """
+                SELECT service, state, owner_tag,
+                       COUNT(*) AS registros,
+                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                       ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd
+                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                WHERE state IN ('unattached', 'unused') OR owner_tag = 'untagged'
+                GROUP BY service, state, owner_tag
+                ORDER BY desperdicio_usd DESC;""",
                 Map.of(
-                        "Costo unitario", String.format("$%.2f MXN", supAvgCost),
-                        "Referencia mercado", String.format("$%.2f MXN", baselineOtherCost),
-                        "Unidades facturadas", String.valueOf(supUnits),
-                        "Sobrecosto directo", String.format("$%,.0f MXN", Math.max(supExcessMxn, 3200.0))));
+                        "Recursos zombis/sin tag", String.valueOf(zombieRows.size()),
+                        "Gasto sin etiqueta", String.format("$%,.0f USD", kpis.untaggedSpendUsd()),
+                        "Desperdicio periodo", String.format("$%,.0f USD", zombieWaste),
+                        "Fuentes cruzadas", String.valueOf(state.aggregates.size())));
 
-        return List.of(finding1, finding2, finding3);
-    }
+        List<ExecutiveFinding> ordered = new ArrayList<>(List.of(fIdle, fNetBedrock, fZombies));
+        ordered.sort(Comparator.comparingDouble(ExecutiveFinding::financialImpactUsd).reversed());
 
-    private RadarChartsData buildChartsData(List<CorrelatedOperationRow> rows) {
-        Map<String, List<CorrelatedOperationRow>> byDayShift = rows.stream()
-                .collect(Collectors.groupingBy(r -> r.dayOfWeek() + " • " + r.shift()));
-
-        List<ShiftDayChartPoint> shiftDayPoints = byDayShift.entrySet().stream()
-                .map(e -> {
-                    List<CorrelatedOperationRow> list = e.getValue();
-                    double avgSpend = round2(list.stream().mapToDouble(CorrelatedOperationRow::invoiceAmountMxn).average().orElse(0));
-                    double avgDel = round2(list.stream().mapToDouble(CorrelatedOperationRow::deliveriesCompleted).average().orElse(0));
-                    double avgWaste = round2(list.stream().mapToDouble(CorrelatedOperationRow::wasteQty).average().orElse(0));
-                    boolean anom = list.stream().anyMatch(CorrelatedOperationRow::anomalous);
-                    return new ShiftDayChartPoint(
-                            e.getKey(),
-                            list.get(0).dayOfWeek(),
-                            list.get(0).shift(),
-                            avgSpend,
-                            avgDel,
-                            avgWaste,
-                            anom);
-                })
-                .sorted(Comparator.comparingDouble(ShiftDayChartPoint::avgInvoiceSpendMxn).reversed())
-                .limit(8)
-                .toList();
-
-        Map<String, List<CorrelatedOperationRow>> byPlantShift = rows.stream()
-                .collect(Collectors.groupingBy(r -> r.plantId() + " • " + r.shift()));
-
-        List<PlantShiftEfficiencyPoint> plantPoints = byPlantShift.entrySet().stream()
-                .map(e -> {
-                    List<CorrelatedOperationRow> list = e.getValue();
-                    double avgKwh = round2(list.stream().mapToDouble(CorrelatedOperationRow::kwhPerDelivery).average().orElse(0));
-                    double avgIdle = round2(list.stream().mapToDouble(CorrelatedOperationRow::idleMinutes).average().orElse(0));
-                    double avgCost = round2(list.stream().mapToDouble(CorrelatedOperationRow::costPerDeliveryMxn).average().orElse(0));
-                    boolean anom = list.stream().filter(CorrelatedOperationRow::anomalous).count() > 0 && avgKwh > 15.0;
-                    return new PlantShiftEfficiencyPoint(
-                            e.getKey(),
-                            list.get(0).plantId(),
-                            list.get(0).shift(),
-                            avgKwh,
-                            avgIdle,
-                            avgCost,
-                            anom);
-                })
-                .sorted(Comparator.comparingDouble(PlantShiftEfficiencyPoint::avgKwhPerDelivery).reversed())
-                .toList();
-
-        double spendWasteLeak = rows.stream()
-                .filter(CorrelatedOperationRow::anomalous)
-                .mapToDouble(r -> r.wasteQty() * 165.0)
-                .sum();
-        double energyLeak = rows.stream()
-                .filter(CorrelatedOperationRow::anomalous)
-                .mapToDouble(r -> Math.max(0.0, r.kwhConsumed() - 550.0) * KWH_COST_MXN)
-                .sum();
-        double idleLogisticsLeak = rows.stream()
-                .filter(CorrelatedOperationRow::anomalous)
-                .mapToDouble(r -> (r.idleMinutes() / 60.0) * 4.5 * FUEL_COST_MXN)
-                .sum();
-        double totalLeakParts = Math.max(1.0, spendWasteLeak + energyLeak + idleLogisticsLeak);
-
-        List<LeakageCategoryPoint> leakageCategories = List.of(
-                new LeakageCategoryPoint(
-                        "Merma e Insumos Nocturnos",
-                        round2(spendWasteLeak),
-                        round2((spendWasteLeak / totalLeakParts) * 100.0)),
-                new LeakageCategoryPoint(
-                        "Energía Eléctrica Ociosa",
-                        round2(energyLeak),
-                        round2((energyLeak / totalLeakParts) * 100.0)),
-                new LeakageCategoryPoint(
-                        "Ralentí y Desvío Logístico",
-                        round2(idleLogisticsLeak),
-                        round2((idleLogisticsLeak / totalLeakParts) * 100.0)));
-
-        return new RadarChartsData(shiftDayPoints, plantPoints, leakageCategories);
+        List<ExecutiveFinding> ranked = new ArrayList<>(3);
+        for (int i = 0; i < ordered.size(); i++) {
+            ExecutiveFinding f = ordered.get(i);
+            ranked.add(new ExecutiveFinding(
+                    i + 1,
+                    i == 0 ? "CRITICO" : "ALTO",
+                    f.title(),
+                    f.executiveSummary(),
+                    f.rootCause(),
+                    f.recommendation(),
+                    f.financialImpactUsd(),
+                    f.annualizedSavingsUsd(),
+                    f.deltaPercentage(),
+                    f.sourcesCrossed(),
+                    f.evidenceSql(),
+                    f.supportingMetrics()));
+        }
+        return ranked;
     }
 
     private String buildStatisticalSummary(
             RadarKpis kpis,
-            List<CorrelatedOperationRow> rows,
+            List<CorrelatedCloudRow> topRows,
             List<Map<String, String>> athenaRows) {
         StringBuilder sb = new StringBuilder();
         sb.append(String.format(
-                "Total gasto: $%.2f MXN | Fuga estimada: $%.2f MXN (%.1f%%) | Registros cruzados: %d | Anomalías: %d%n",
-                kpis.totalOperationalSpendMxn(),
-                kpis.estimatedLeakageMxn(),
-                kpis.leakagePercentage(),
-                kpis.crossSourceRecordsAnalyzed(),
+                "Gasto Cloud Total: $%.2f USD | Desperdicio: $%.2f USD (%.1f%%) | Ahorro Anual: $%.2f USD | Sin Etiqueta: $%.2f USD | Registros: %d | Anomalias: %d%n",
+                kpis.totalCloudSpendUsd(),
+                kpis.estimatedWasteUsd(),
+                kpis.wastePercentage(),
+                kpis.annualizedSavingsUsd(),
+                kpis.untaggedSpendUsd(),
+                kpis.totalRecordsAnalyzed(),
                 kpis.anomaliesDetectedCount()));
 
-        rows.stream().filter(CorrelatedOperationRow::anomalous).limit(6).forEach(r ->
+        topRows.stream().filter(CorrelatedCloudRow::anomalous).limit(8).forEach(r ->
                 sb.append(String.format(
-                        "- %s (%s, %s, %s): Factura=$%.0f, Merma=%d uds, kWh=%.0f, Entregas=%d, Idle=%d min | Motivo: %s%n",
-                        r.date(), r.dayOfWeek(), r.shift(), r.plantId(),
-                        r.invoiceAmountMxn(), r.wasteQty(), r.kwhConsumed(), r.deliveriesCompleted(),
-                        r.idleMinutes(), r.anomalyReason())));
+                        "- %s [%s/%s] %s (%s): Costo=$%.2f, Fuga=$%.2f, CPU=%.1f%%, Idle=%dh, Tokens=%d | %s%n",
+                        r.resourceId(), r.service(), r.environment(), r.resourceType(), r.ownerTag(),
+                        r.totalCostUsd(), r.estimatedWasteUsd(), r.avgCpuPct(), r.idleHours(), r.tokensUsed(),
+                        r.anomalyReason())));
 
         if (!athenaRows.isEmpty()) {
             sb.append("Athena summary rows: ").append(athenaRows.size()).append('\n');
@@ -659,33 +627,29 @@ public class RadarCorrelationService {
         return sb.toString();
     }
 
-    private boolean pushRawToS3IfEnabled(String key, String contentType, byte[] bytes) {
-        if (!radarProperties.isS3IngestionEnabled()) {
-            return false;
-        }
+    private boolean pushTempFileToS3(String key, String contentType, Path tempFile) {
         try {
             PutObjectRequest req = PutObjectRequest.builder()
                     .bucket(s3Properties.getBucket())
                     .key(key)
-                    .contentType(contentType != null ? contentType : "application/octet-stream")
-                    .contentLength((long) bytes.length)
+                    .contentType(contentType != null ? contentType : "text/csv")
                     .build();
-            s3Client.putObject(req, RequestBody.fromBytes(bytes));
+            s3Client.putObject(req, RequestBody.fromFile(tempFile));
             return true;
         } catch (SdkException ex) {
-            log.warn("No se pudo subir {} a S3 ({}), continuando con almacenamiento en memoria: {}",
+            log.warn("No se pudo subir {} a S3 ({}), continuando con motor streaming local: {}",
                     key, s3Properties.getBucket(), ex.getMessage());
             return false;
         }
     }
 
-    private void pushCuratedRowsToS3IfEnabled(String analysisId, List<CorrelatedOperationRow> rows) {
+    private void pushCuratedRowsToS3IfEnabled(String analysisId, List<CorrelatedCloudRow> rows) {
         if (!radarProperties.isS3IngestionEnabled()) {
             return;
         }
         try {
             StringBuilder ndjson = new StringBuilder();
-            for (CorrelatedOperationRow row : rows) {
+            for (CorrelatedCloudRow row : rows) {
                 ndjson.append(objectMapper.writeValueAsString(row)).append('\n');
             }
             byte[] payload = ndjson.toString().getBytes(StandardCharsets.UTF_8);
@@ -712,10 +676,11 @@ public class RadarCorrelationService {
                 list.add(new SourceUploadSummary(
                         type,
                         type.getDisplayName(),
+                        type.getServiceName(),
                         null,
                         null,
                         false,
-                        0,
+                        0L,
                         "Pendiente de carga",
                         null));
             }
@@ -728,12 +693,12 @@ public class RadarCorrelationService {
         boolean athena = athenaQueryService.isAthenaConfigured();
         boolean bedrock = bedrockInsightsService.isBedrockEnabled();
         String label = (s3 || athena || bedrock)
-                ? "Pipeline Híbrido AWS ("
+                ? "Pipeline Híbrido FinOps AWS ("
                         + (s3 ? "S3 " : "")
                         + (athena ? "+ Athena " : "")
                         + (bedrock ? "+ Bedrock" : "")
                         + ")"
-                : "Motor Analítico Local (Listo para conectar AWS)";
+                : "Motor Streaming FinOps Local (Listo para AWS)";
         return new AwsPipelineStatus(
                 s3,
                 s3Properties.getBucket(),
@@ -747,9 +712,9 @@ public class RadarCorrelationService {
     private String resolveEngineLabel(WorkspaceState state, boolean usedAthena, boolean usedBedrock) {
         boolean usedS3 = state.summaries.values().stream().anyMatch(SourceUploadSummary::storedInS3);
         List<String> parts = new ArrayList<>();
-        parts.add(usedS3 ? "Amazon S3" : "Ingesta Local");
-        parts.add(usedAthena ? "Amazon Athena SQL" : "Motor Cruce Multi-Fuente");
-        parts.add(usedBedrock ? "Amazon Bedrock" : "Síntesis Ejecutiva Automática");
+        parts.add(usedS3 ? "Amazon S3" : "Streaming Local");
+        parts.add(usedAthena ? "Amazon Athena SQL" : "Motor FinOps Multi-Fuente");
+        parts.add(usedBedrock ? "Amazon Bedrock" : "Síntesis FinOps Automática");
         return String.join(" • ", parts);
     }
 
@@ -758,13 +723,22 @@ public class RadarCorrelationService {
         return workspaces.computeIfAbsent(key, ignored -> new WorkspaceState());
     }
 
-    private static String joinKey(String date, String shift, String plantId) {
-        return date + "|" + shift + "|" + plantId;
+    private static double computeMedian(double[] values) {
+        if (values.length == 0) {
+            return 0.0;
+        }
+        double[] copy = values.clone();
+        Arrays.sort(copy);
+        int mid = copy.length / 2;
+        if (copy.length % 2 == 0) {
+            return (copy[mid - 1] + copy[mid]) / 2.0;
+        }
+        return copy[mid];
     }
 
     private static String sanitizeFileName(String original) {
         if (original == null || original.isBlank()) {
-            return "dataset.dat";
+            return "dataset.csv";
         }
         return original.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
@@ -774,24 +748,176 @@ public class RadarCorrelationService {
     }
 
     private static class WorkspaceState {
-        List<InvoiceRecord> invoices = List.of();
-        List<InventoryRecord> inventory = List.of();
-        List<EnergyLogisticsRecord> energyLogistics = List.of();
+        final Map<DataSourceType, SourceAggregate> aggregates = new ConcurrentHashMap<>();
         final Map<DataSourceType, SourceUploadSummary> summaries = new ConcurrentHashMap<>();
         RadarAnalysisResponse latestAnalysis;
     }
 
-    private record RawJoined(
-            String date,
-            String dayOfWeek,
-            String shift,
-            String plantId,
-            String supplier,
-            double amount,
-            int consumed,
-            int waste,
-            double kwh,
-            int deliveries,
-            int idleMinutes) {
+    private static class MergedMetrics {
+        long totalRecords = 0L;
+        double totalCostUsd = 0.0;
+        double untaggedSpendUsd = 0.0;
+        final Map<String, DailyAgg> daily = new TreeMap<>();
+        final Map<String, ServiceEnvAgg> serviceEnv = new LinkedHashMap<>();
+        final Map<String, ResourceAgg> resources = new LinkedHashMap<>();
+    }
+
+    private static class SourceAggregate {
+        final DataSourceType sourceType;
+        long recordCount = 0L;
+        double totalCostUsd = 0.0;
+        double untaggedSpendUsd = 0.0;
+        final Map<String, DailyAgg> daily = new TreeMap<>();
+        final Map<String, ServiceEnvAgg> serviceEnv = new HashMap<>();
+        final Map<String, ResourceAgg> resources = new HashMap<>();
+
+        SourceAggregate(DataSourceType sourceType) {
+            this.sourceType = sourceType;
+        }
+
+        void accept(CloudUsageRecord r) {
+            recordCount++;
+            totalCostUsd += r.costUsd();
+            if ("untagged".equalsIgnoreCase(r.ownerTag())) {
+                untaggedSpendUsd += r.costUsd();
+            }
+
+            daily.computeIfAbsent(r.date(), ignored -> new DailyAgg()).add(r.costUsd());
+
+            String seKey = r.service() + "|" + r.environment();
+            serviceEnv.computeIfAbsent(seKey, ignored -> new ServiceEnvAgg(r.service(), r.environment()))
+                    .add(r);
+
+            String resKey = r.service() + "|" + r.environment() + "|" + r.resourceId();
+            ResourceAgg resAgg = resources.get(resKey);
+            if (resAgg == null) {
+                if (resources.size() < MAX_RESOURCE_BUCKETS_PER_SOURCE) {
+                    resAgg = new ResourceAgg(
+                            r.date(), r.accountId(), r.region(), r.environment(),
+                            r.service(), r.resourceId(), r.resourceType(), r.ownerTag(), r.state());
+                    resources.put(resKey, resAgg);
+                } else {
+                    String overflowKey = r.service() + "|" + r.environment() + "|overflow";
+                    resAgg = resources.computeIfAbsent(overflowKey, ignored -> new ResourceAgg(
+                            r.date(), r.accountId(), r.region(), r.environment(),
+                            r.service(), r.service().toLowerCase(Locale.ROOT) + "-aggregated",
+                            r.resourceType(), r.ownerTag(), r.state()));
+                }
+            }
+            resAgg.add(r);
+        }
+    }
+
+    private static class DailyAgg {
+        double costUsd = 0.0;
+
+        void add(double cost) {
+            costUsd += cost;
+        }
+
+        void merge(DailyAgg other) {
+            costUsd += other.costUsd;
+        }
+    }
+
+    private static class ServiceEnvAgg {
+        final String service;
+        final String environment;
+        double costUsd = 0.0;
+        double cpuSum = 0.0;
+        long cpuSamples = 0L;
+
+        ServiceEnvAgg(String service, String environment) {
+            this.service = service;
+            this.environment = environment;
+        }
+
+        void add(CloudUsageRecord r) {
+            costUsd += r.costUsd();
+            if (r.avgCpuPct() > 0) {
+                cpuSum += r.avgCpuPct();
+                cpuSamples++;
+            }
+        }
+
+        void merge(ServiceEnvAgg other) {
+            costUsd += other.costUsd;
+            cpuSum += other.cpuSum;
+            cpuSamples += other.cpuSamples;
+        }
+    }
+
+    private static class ResourceAgg {
+        String latestDate;
+        final String accountId;
+        final String region;
+        final String environment;
+        final String service;
+        final String resourceId;
+        final String resourceType;
+        final String ownerTag;
+        final String state;
+        double costUsd = 0.0;
+        double cpuSum = 0.0;
+        long cpuSamples = 0L;
+        double networkGbSum = 0.0;
+        long requestsSum = 0L;
+        double errorRateSum = 0.0;
+        long idleHoursSum = 0L;
+        long tokensSum = 0L;
+        int samples = 0;
+
+        ResourceAgg(
+                String latestDate,
+                String accountId,
+                String region,
+                String environment,
+                String service,
+                String resourceId,
+                String resourceType,
+                String ownerTag,
+                String state) {
+            this.latestDate = latestDate;
+            this.accountId = accountId;
+            this.region = region;
+            this.environment = environment;
+            this.service = service;
+            this.resourceId = resourceId;
+            this.resourceType = resourceType;
+            this.ownerTag = ownerTag;
+            this.state = state;
+        }
+
+        void add(CloudUsageRecord r) {
+            if (r.date().compareTo(latestDate) > 0) {
+                latestDate = r.date();
+            }
+            costUsd += r.costUsd();
+            if (r.avgCpuPct() > 0) {
+                cpuSum += r.avgCpuPct();
+                cpuSamples++;
+            }
+            networkGbSum += r.networkGbOut();
+            requestsSum += r.requestsCount();
+            errorRateSum += r.errorRatePct();
+            idleHoursSum += r.idleHours();
+            tokensSum += r.tokensUsed();
+            samples++;
+        }
+
+        void merge(ResourceAgg other) {
+            if (other.latestDate.compareTo(latestDate) > 0) {
+                latestDate = other.latestDate;
+            }
+            costUsd += other.costUsd;
+            cpuSum += other.cpuSum;
+            cpuSamples += other.cpuSamples;
+            networkGbSum += other.networkGbSum;
+            requestsSum += other.requestsSum;
+            errorRateSum += other.errorRateSum;
+            idleHoursSum += other.idleHoursSum;
+            tokensSum += other.tokensSum;
+            samples += other.samples;
+        }
     }
 }

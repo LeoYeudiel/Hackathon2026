@@ -9,11 +9,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
+  ArcElement,
   BarController,
   BarElement,
   CategoryScale,
   Chart,
+  DoughnutController,
+  Filler,
   Legend,
   LinearScale,
   LineController,
@@ -21,13 +25,15 @@ import {
   PointElement,
   Tooltip,
 } from 'chart.js';
-import { ThemeService } from '../../core/services/theme.service';
+import { AccentChartPalette, ThemeService } from '../../core/services/theme.service';
 import {
+  DailySpendPoint,
   DataSourceType,
   ExecutiveFinding,
-  PlantShiftEfficiencyPoint,
-  ShiftDayChartPoint,
+  FindingRemediationStatus,
+  ServiceEfficiencyPoint,
   SourceUploadSummary,
+  WasteCategoryPoint,
 } from './models/radar.model';
 import { RadarService } from './services/radar.service';
 
@@ -37,10 +43,13 @@ Chart.register(
   LineController,
   LineElement,
   PointElement,
+  DoughnutController,
+  ArcElement,
   CategoryScale,
   LinearScale,
   Tooltip,
   Legend,
+  Filler,
 );
 
 interface SourceCardMeta {
@@ -55,56 +64,148 @@ interface SourceCardMeta {
 @Component({
   selector: 'app-radar-dashboard',
   standalone: true,
+  imports: [RouterLink],
   templateUrl: './radar-dashboard.component.html',
 })
 export class RadarDashboardComponent implements OnInit, OnDestroy {
   readonly radarService = inject(RadarService);
   private readonly themeService = inject(ThemeService);
 
-  private readonly shiftDayCanvas =
-    viewChild<ElementRef<HTMLCanvasElement>>('shiftDayChartCanvas');
-  private readonly energyCanvas =
-    viewChild<ElementRef<HTMLCanvasElement>>('energyChartCanvas');
+  private readonly dailyTrendCanvas =
+    viewChild<ElementRef<HTMLCanvasElement>>('dailyTrendChartCanvas');
+  private readonly serviceEfficiencyCanvas =
+    viewChild<ElementRef<HTMLCanvasElement>>('serviceEfficiencyChartCanvas');
+  private readonly wasteCategoryCanvas =
+    viewChild<ElementRef<HTMLCanvasElement>>('wasteCategoryChartCanvas');
 
-  private shiftDayChart: Chart | null = null;
-  private energyChart: Chart | null = null;
+  private dailyTrendChart: Chart | null = null;
+  private serviceEfficiencyChart: Chart | null = null;
+  private wasteCategoryChart: Chart | null = null;
 
   readonly rowFilter = signal<'ANOMALIES' | 'ALL'>('ANOMALIES');
+  readonly resourceSearch = signal('');
+  readonly serviceFilter = signal<string>('ALL');
+  readonly showUploadGrid = signal(true);
   readonly expandedSqlRank = signal<number | null>(null);
   readonly draggingSource = signal<DataSourceType | null>(null);
+  readonly copiedKey = signal<string | null>(null);
+
+  readonly remediationSteps: Array<{ id: FindingRemediationStatus; label: string }> = [
+    { id: 'PENDIENTE', label: 'Pendiente' },
+    { id: 'EN_PROGRESO', label: 'En progreso' },
+    { id: 'RESUELTO', label: 'Resuelto' },
+  ];
 
   readonly sourceCards: SourceCardMeta[] = [
     {
-      type: 'INVOICES_CSV',
-      title: '1. Facturas Operativas',
-      subtitle: 'Gastos por proveedor, turno, planta y costo unitario',
-      accept: '.csv,text/csv',
-      sampleName: 'facturas_operativas.csv',
-      badge: 'CSV',
+      type: 'CLOUD_BILLING_CUR',
+      title: '1. AWS Billing CUR',
+      subtitle: 'Gasto consolidado y tags por cuenta/entorno',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '01_aws_billing_cur.csv',
+      badge: 'CUR',
     },
     {
-      type: 'INVENTORY',
-      title: '2. Inventario e Insumos',
-      subtitle: 'Consumo real, merma registrada y SKU por turno',
-      accept: '.json,.csv,application/json,text/csv',
-      sampleName: 'inventario_insumos.json',
-      badge: 'JSON / CSV',
+      type: 'EC2_COMPUTE',
+      title: '2. Amazon EC2',
+      subtitle: 'CPU, memoria y horas ociosas en dev/staging',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '02_ec2_compute.csv',
+      badge: 'EC2',
     },
     {
-      type: 'ENERGY_LOGISTICS_JSON',
-      title: '3. Energía y Logística',
-      subtitle: 'Consumo kWh, entregas completadas y minutos ociosos',
-      accept: '.json,application/json',
-      sampleName: 'energia_logistica.json',
-      badge: 'JSON',
+      type: 'RDS_DATABASES',
+      title: '3. Amazon RDS',
+      subtitle: 'Instancias SQL sobredimensionadas y 24/7',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '03_rds_databases.csv',
+      badge: 'RDS',
+    },
+    {
+      type: 'EBS_STORAGE',
+      title: '4. Amazon EBS',
+      subtitle: 'Volúmenes unattached y bloques huérfanos',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '04_ebs_storage.csv',
+      badge: 'EBS',
+    },
+    {
+      type: 'S3_OBJECTS',
+      title: '5. Amazon S3',
+      subtitle: 'Buckets Standard sin reglas de Lifecycle',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '05_s3_objects.csv',
+      badge: 'S3',
+    },
+    {
+      type: 'VPC_NAT_TRANSFER',
+      title: '6. NAT Gateway',
+      subtitle: 'Transferencia saliente sin VPC Endpoint',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '06_vpc_nat_transfer.csv',
+      badge: 'NAT',
+    },
+    {
+      type: 'ELB_EIP_NETWORK',
+      title: '7. ELB & Elastic IPs',
+      subtitle: 'Balanceadores sin tráfico e IPs libres',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '07_elb_eip_network.csv',
+      badge: 'ELB',
+    },
+    {
+      type: 'LAMBDA_SERVERLESS',
+      title: '8. AWS Lambda',
+      subtitle: 'Tormentas de reintentos y alta tasa de error',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '08_lambda_serverless.csv',
+      badge: 'Lambda',
+    },
+    {
+      type: 'CLOUDWATCH_LOGS',
+      title: '9. CloudWatch Logs',
+      subtitle: 'Ingesta masiva debug sin retención',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '09_cloudwatch_logs.csv',
+      badge: 'Logs',
+    },
+    {
+      type: 'BEDROCK_GENAI',
+      title: '10. Amazon Bedrock',
+      subtitle: 'Picos de tokens en modelos premium',
+      accept: '.csv,.json,text/csv,application/json',
+      sampleName: '10_bedrock_genai.csv',
+      badge: 'Bedrock',
     },
   ];
 
+  readonly availableServices = computed(() => {
+    const rows = this.radarService.analysis()?.correlatedRows ?? [];
+    return Array.from(new Set(rows.map((r) => r.service))).sort();
+  });
+
   readonly visibleRows = computed(() => {
     const rows = this.radarService.analysis()?.correlatedRows ?? [];
-    return this.rowFilter() === 'ANOMALIES'
-      ? rows.filter((r) => r.anomalous)
-      : rows;
+    const filter = this.rowFilter();
+    const service = this.serviceFilter();
+    const term = this.resourceSearch().trim().toLowerCase();
+
+    return rows.filter((row) => {
+      if (filter === 'ANOMALIES' && !row.anomalous) {
+        return false;
+      }
+      if (service !== 'ALL' && row.service !== service) {
+        return false;
+      }
+      if (term) {
+        const haystack =
+          `${row.service} ${row.environment} ${row.resourceId} ${row.resourceType} ${row.ownerTag} ${row.anomalyReason}`.toLowerCase();
+        if (!haystack.includes(term)) {
+          return false;
+        }
+      }
+      return true;
+    });
   });
 
   readonly loadedSourcesCount = computed(() => {
@@ -112,18 +213,41 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     return sources.filter((s) => s.recordCount > 0).length;
   });
 
+  readonly remediationProgressPct = computed(() => {
+    const total = this.radarService.analysis()?.topFindings.length ?? 0;
+    if (total === 0) {
+      return 0;
+    }
+    return Math.round((this.radarService.resolvedFindingsCount() / total) * 100);
+  });
+
   constructor() {
     effect(() => {
       const analysis = this.radarService.analysis();
       const dark = this.themeService.isDark();
-      const shiftCanvas = this.shiftDayCanvas()?.nativeElement;
-      const engCanvas = this.energyCanvas()?.nativeElement;
+      const palette = this.themeService.accentPalette();
+      const trendCanvas = this.dailyTrendCanvas()?.nativeElement;
+      const serviceCanvas = this.serviceEfficiencyCanvas()?.nativeElement;
+      const wasteCanvas = this.wasteCategoryCanvas()?.nativeElement;
 
-      if (analysis && shiftCanvas) {
-        this.renderShiftDayChart(shiftCanvas, analysis.charts.shiftDayComparison, dark);
+      if (analysis && trendCanvas) {
+        this.renderDailyTrendChart(trendCanvas, analysis.charts.dailySpendTrend, dark, palette);
       }
-      if (analysis && engCanvas) {
-        this.renderEnergyChart(engCanvas, analysis.charts.plantEfficiency, dark);
+      if (analysis && serviceCanvas) {
+        this.renderServiceEfficiencyChart(
+          serviceCanvas,
+          analysis.charts.serviceEfficiency,
+          dark,
+          palette,
+        );
+      }
+      if (analysis && wasteCanvas && analysis.charts.wasteByCategory.length > 0) {
+        this.renderWasteCategoryChart(
+          wasteCanvas,
+          analysis.charts.wasteByCategory,
+          dark,
+          palette,
+        );
       }
     });
   }
@@ -144,8 +268,21 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.shiftDayChart?.destroy();
-    this.energyChart?.destroy();
+    this.dailyTrendChart?.destroy();
+    this.serviceEfficiencyChart?.destroy();
+    this.wasteCategoryChart?.destroy();
+  }
+
+  toggleUploadGrid(): void {
+    this.showUploadGrid.update((open) => !open);
+  }
+
+  onResourceSearchInput(event: Event): void {
+    this.resourceSearch.set((event.target as HTMLInputElement).value);
+  }
+
+  onServiceFilterChange(event: Event): void {
+    this.serviceFilter.set((event.target as HTMLSelectElement).value);
   }
 
   getSourceSummary(type: DataSourceType): SourceUploadSummary | undefined {
@@ -193,7 +330,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     this.radarService.loadDemoAndAnalyze().subscribe({
       error: () => {
         this.radarService.errorMessage.set(
-          'No se pudo ejecutar la demo en el backend. Verifica que Spring Boot esté activo.',
+          'No se pudo ejecutar la demo FinOps en el backend. Verifica que Spring Boot esté activo en el puerto 8081.',
         );
       },
     });
@@ -202,7 +339,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   runAnalysis(): void {
     this.radarService.analyze().subscribe({
       error: (err) => {
-        const detail = err?.error?.detail || 'No se pudo completar el análisis cruzado.';
+        const detail = err?.error?.detail || 'No se pudo completar el análisis FinOps.';
         this.radarService.errorMessage.set(detail);
       },
     });
@@ -228,6 +365,48 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     this.expandedSqlRank.update((curr) => (curr === rank ? null : rank));
   }
 
+  setFindingStatus(rank: number, status: FindingRemediationStatus): void {
+    this.radarService.setFindingStatus(rank, status);
+  }
+
+  buildRemediationCli(finding: ExecutiveFinding): string {
+    const context = `${finding.title} ${finding.sourcesCrossed.join(' ')}`.toLowerCase();
+    if (context.includes('bedrock') || context.includes('token')) {
+      return 'aws bedrock list-inference-profiles --region us-east-2 --query "inferenceProfileSummaries[].{id:inferenceProfileId,status:status}"';
+    }
+    if (context.includes('ebs') || context.includes('unattached')) {
+      return 'aws ec2 describe-volumes --filters Name=status,Values=available --query "Volumes[].{Id:VolumeId,SizeGiB:Size,Type:VolumeType}"';
+    }
+    if (context.includes('nat') || context.includes('vpc')) {
+      return 'aws ec2 create-vpc-endpoint --vpc-id <VPC_ID> --service-name com.amazonaws.us-east-2.s3 --route-table-ids <RTB_ID>';
+    }
+    if (context.includes('s3') || context.includes('lifecycle')) {
+      return 'aws s3api put-bucket-lifecycle-configuration --bucket <BUCKET_NAME> --lifecycle-configuration file://lifecycle-ia.json';
+    }
+    if (context.includes('lambda')) {
+      return 'aws lambda put-function-event-invoke-config --function-name <FN_NAME> --maximum-retry-attempts 1';
+    }
+    if (context.includes('cloudwatch') || context.includes('log')) {
+      return 'aws logs put-retention-policy --log-group-name <LOG_GROUP> --retention-in-days 14';
+    }
+    if (context.includes('rds')) {
+      return 'aws rds stop-db-instance --db-instance-identifier <DB_DEV_ID>';
+    }
+    return 'aws ec2 stop-instances --instance-ids <IDLE_EC2_IDS> && aws resourcegroupstaggingapi get-resources --tag-filters Key=Owner';
+  }
+
+  copyText(key: string, text: string): void {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+    }
+    this.copiedKey.set(key);
+    setTimeout(() => {
+      if (this.copiedKey() === key) {
+        this.copiedKey.set(null);
+      }
+    }, 1800);
+  }
+
   metricEntries(finding: ExecutiveFinding): Array<{ key: string; value: string }> {
     return Object.entries(finding.supportingMetrics ?? {}).map(([key, value]) => ({
       key,
@@ -246,55 +425,70 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  formatCurrency(value: number): string {
-    return new Intl.NumberFormat('es-MX', {
+  wasteCategoryColor(index: number, palette: AccentChartPalette): string {
+    const colors = [
+      '#e11d48',
+      '#f59e0b',
+      palette.primaryHex,
+      palette.secondaryHex,
+      '#6366f1',
+      '#06b6d4',
+    ];
+    return colors[index % colors.length];
+  }
+
+  formatUsd(value: number): string {
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'MXN',
+      currency: 'USD',
       maximumFractionDigits: 0,
     }).format(value);
   }
 
-  private renderShiftDayChart(
-    canvas: HTMLCanvasElement,
-    points: ShiftDayChartPoint[],
-    dark: boolean,
-  ): void {
-    this.shiftDayChart?.destroy();
+  formatNumber(value: number): string {
+    return new Intl.NumberFormat('en-US').format(value);
+  }
 
-    const textColor = dark ? '#b7dcd0' : '#1e4638';
+  private renderDailyTrendChart(
+    canvas: HTMLCanvasElement,
+    points: DailySpendPoint[],
+    dark: boolean,
+    palette: AccentChartPalette,
+  ): void {
+    this.dailyTrendChart?.destroy();
+
+    const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
 
-    this.shiftDayChart = new Chart(canvas, {
+    this.dailyTrendChart = new Chart(canvas, {
       type: 'bar',
       data: {
-        labels: points.map((p) => p.label),
+        labels: points.map((p) => p.date.slice(5)),
         datasets: [
           {
             type: 'bar',
-            label: 'Gasto promedio (MXN)',
-            data: points.map((p) => p.avgInvoiceSpendMxn),
+            label: 'Gasto diario real (USD)',
+            data: points.map((p) => p.actualCostUsd),
             backgroundColor: points.map((p) =>
               p.anomalous
                 ? dark
                   ? 'rgba(244, 63, 94, 0.80)'
                   : 'rgba(225, 29, 72, 0.82)'
                 : dark
-                  ? 'rgba(16, 185, 129, 0.72)'
-                  : 'rgba(5, 150, 105, 0.75)',
+                  ? palette.barDark
+                  : palette.barLight,
             ),
-            borderRadius: 7,
-            yAxisID: 'y',
+            borderRadius: 6,
           },
           {
             type: 'line',
-            label: 'Entregas promedio',
-            data: points.map((p) => p.avgDeliveries),
-            borderColor: dark ? '#34d399' : '#0f766e',
-            backgroundColor: dark ? '#34d399' : '#0f766e',
-            pointRadius: 4,
+            label: 'Baseline esperado (Mediana)',
+            data: points.map((p) => p.baselineCostUsd),
+            borderColor: dark ? palette.primaryHex : palette.secondaryHex,
+            backgroundColor: 'transparent',
+            pointRadius: 2,
             borderWidth: 2.5,
-            tension: 0.3,
-            yAxisID: 'y1',
+            tension: 0.25,
           },
         ],
       },
@@ -303,77 +497,6 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         maintainAspectRatio: false,
         plugins: {
           legend: { labels: { color: textColor } },
-        },
-        scales: {
-          x: {
-            grid: { display: false },
-            ticks: { color: textColor, maxRotation: 25, minRotation: 0 },
-          },
-          y: {
-            position: 'left',
-            grid: { color: gridColor },
-            ticks: {
-              color: textColor,
-              callback: (v) => this.formatCurrency(Number(v)),
-            },
-          },
-          y1: {
-            position: 'right',
-            grid: { drawOnChartArea: false },
-            ticks: {
-              color: textColor,
-              callback: (v) => `${v} ent.`,
-            },
-          },
-        },
-      },
-    });
-  }
-
-  private renderEnergyChart(
-    canvas: HTMLCanvasElement,
-    points: PlantShiftEfficiencyPoint[],
-    dark: boolean,
-  ): void {
-    this.energyChart?.destroy();
-
-    const textColor = dark ? '#b7dcd0' : '#1e4638';
-    const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
-
-    this.energyChart = new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels: points.map((p) => p.label),
-        datasets: [
-          {
-            label: 'kWh por entrega',
-            data: points.map((p) => p.avgKwhPerDelivery),
-            backgroundColor: points.map((p) =>
-              p.anomalous
-                ? dark
-                  ? 'rgba(251, 146, 60, 0.85)'
-                  : 'rgba(217, 119, 6, 0.85)'
-                : dark
-                  ? 'rgba(20, 184, 166, 0.72)'
-                  : 'rgba(13, 148, 136, 0.78)',
-            ),
-            borderRadius: 7,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { labels: { color: textColor } },
-          tooltip: {
-            callbacks: {
-              afterLabel: (ctx) => {
-                const pt = points[ctx.dataIndex];
-                return pt ? `Tiempo muerto prom: ${pt.avgIdleMinutes} min` : '';
-              },
-            },
-          },
         },
         scales: {
           x: {
@@ -384,7 +507,105 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (v) => `${v} kWh`,
+              callback: (v) => this.formatUsd(Number(v)),
+            },
+          },
+        },
+      },
+    });
+  }
+
+  private renderServiceEfficiencyChart(
+    canvas: HTMLCanvasElement,
+    points: ServiceEfficiencyPoint[],
+    dark: boolean,
+    palette: AccentChartPalette,
+  ): void {
+    this.serviceEfficiencyChart?.destroy();
+
+    const textColor = dark ? '#d1e8de' : '#1e4638';
+    const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
+
+    this.serviceEfficiencyChart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: points.map((p) => `${p.service} (${p.environment})`),
+        datasets: [
+          {
+            label: 'Costo total (USD)',
+            data: points.map((p) => p.totalCostUsd),
+            backgroundColor: dark ? palette.barDark : palette.barLight,
+            borderRadius: 6,
+          },
+          {
+            label: 'Desperdicio / Fuga (USD)',
+            data: points.map((p) => p.wasteCostUsd),
+            backgroundColor: dark ? 'rgba(244, 63, 94, 0.85)' : 'rgba(225, 29, 72, 0.82)',
+            borderRadius: 6,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: textColor } },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: textColor, maxRotation: 30, minRotation: 0 },
+          },
+          y: {
+            grid: { color: gridColor },
+            ticks: {
+              color: textColor,
+              callback: (v) => this.formatUsd(Number(v)),
+            },
+          },
+        },
+      },
+    });
+  }
+
+  private renderWasteCategoryChart(
+    canvas: HTMLCanvasElement,
+    categories: WasteCategoryPoint[],
+    dark: boolean,
+    palette: AccentChartPalette,
+  ): void {
+    this.wasteCategoryChart?.destroy();
+
+    const textColor = dark ? '#d1e8de' : '#1e4638';
+
+    this.wasteCategoryChart = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: categories.map((c) => c.category),
+        datasets: [
+          {
+            data: categories.map((c) => c.amountUsd),
+            backgroundColor: categories.map((_, idx) => this.wasteCategoryColor(idx, palette)),
+            borderColor: dark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.90)',
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '64%',
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: textColor, boxWidth: 12, padding: 12 },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const item = categories[ctx.dataIndex];
+                return ` ${item.category}: ${this.formatUsd(item.amountUsd)} (${item.sharePercentage}%)`;
+              },
             },
           },
         },

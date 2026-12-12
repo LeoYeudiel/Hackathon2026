@@ -1,7 +1,7 @@
 package com.hackathon.backend.radar.dto;
 
-public record LeakageCategoryPoint(
+public record WasteCategoryPoint(
         String category,
-        double amountMxn,
+        double amountUsd,
         double sharePercentage) {
 }

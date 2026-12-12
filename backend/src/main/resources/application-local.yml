@@ -18,7 +18,7 @@ spring:
         jwt:
           # jwk-set-uri se resuelve de forma perezosa (lazy) al validar el primer token,
           # permitiendo levantar el servidor en local incluso antes de crear el User Pool en AWS.
-          jwk-set-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${AWS_COGNITO_USER_POOL_ID:us-east-1_placeholder}/.well-known/jwks.json
+          jwk-set-uri: https://cognito-idp.${AWS_REGION:us-east-2}.amazonaws.com/${AWS_COGNITO_USER_POOL_ID:us-east-2_trFQhGx0Q}/.well-known/jwks.json
 
 logging:
   level:

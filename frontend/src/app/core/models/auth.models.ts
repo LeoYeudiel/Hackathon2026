@@ -1,3 +1,5 @@
+export type AuthMode = 'cognito' | 'demo';
+
 export interface LoginRequest {
   email: string;
   password: string;
@@ -8,6 +10,11 @@ export interface RegisterRequest {
   fullName: string;
   email: string;
   password: string;
+}
+
+export interface ConfirmRegisterRequest {
+  email: string;
+  code: string;
 }
 
 export interface ForgotPasswordRequest {
@@ -23,6 +30,8 @@ export interface ConfirmResetPasswordRequest {
 export interface AuthActionResult {
   success: boolean;
   message: string;
+  requiresConfirmation?: boolean;
+  authMode?: AuthMode;
 }
 
 export interface AuthUserProfile {

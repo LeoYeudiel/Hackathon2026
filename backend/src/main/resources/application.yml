@@ -14,8 +14,8 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: ${STORAGE_MAX_FILE_SIZE:100MB}
-      max-request-size: ${STORAGE_MAX_REQUEST_SIZE:100MB}
+      max-file-size: ${STORAGE_MAX_FILE_SIZE:150MB}
+      max-request-size: ${STORAGE_MAX_REQUEST_SIZE:150MB}
 
 management:
   endpoints:
@@ -42,14 +42,16 @@ app:
     radar:
       allow-anonymous-local: false
       s3-ingestion-enabled: ${AWS_RADAR_S3_ENABLED:false}
+      sample-data-dir: ${RADAR_SAMPLE_DATA_DIR:../sample-data}
+      use-compact-sample-data: ${RADAR_USE_COMPACT_SAMPLE_DATA:false}
       athena:
         enabled: ${AWS_ATHENA_ENABLED:false}
-        database: ${AWS_ATHENA_DATABASE:radar_fugas_db}
+        database: ${AWS_ATHENA_DATABASE:cloud_finops_radar_db}
         workgroup: ${AWS_ATHENA_WORKGROUP:primary}
         output-location: ${AWS_ATHENA_OUTPUT_LOCATION:}
         timeout-seconds: ${AWS_ATHENA_TIMEOUT_SECONDS:20}
       bedrock:
         enabled: ${AWS_BEDROCK_ENABLED:false}
         region: ${AWS_BEDROCK_REGION:${AWS_REGION:us-east-1}}
-        model-id: ${AWS_BEDROCK_MODEL_ID:anthropic.claude-haiku-5-5}
+        model-id: ${AWS_BEDROCK_MODEL_ID:us.anthropic.claude-3-5-haiku-20241022-v1:0}
         max-tokens: ${AWS_BEDROCK_MAX_TOKENS:1400}

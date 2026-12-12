@@ -8,7 +8,6 @@ import com.hackathon.backend.radar.dto.ExecutiveFinding;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -147,17 +146,18 @@ public class BedrockInsightsService {
     private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary) {
         StringBuilder sb = new StringBuilder();
         sb.append("""
-                Eres un auditor operativo y financiero experto para una empresa industrial/logistica.
-                Recibiste evidencia estadistica de un cruce multi-fuente en Amazon Athena (Facturas CSV + Inventario JSON + Energia/Logistica JSON).
-                Redacta los 3 hallazgos ejecutivos mas criticos en espanol claro, directo y accionable, conservando exactamente las cifras calculadas.
+                Eres un Arquitecto Principal FinOps experto en optimizacion de costos en AWS.
+                Recibiste evidencia estadistica consolidada de hasta 10 fuentes cloud en Amazon Athena (AWS CUR, EC2, RDS, EBS, S3, NAT Gateway, ELB/EIP, Lambda, CloudWatch Logs y Amazon Bedrock).
+                Redacta los 3 hallazgos ejecutivos mas criticos en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
 
-                Evidencia estadistica del cruce:
+                Evidencia estadistica FinOps:
                 """).append(summary).append("\n\nHallazgos base detectados:\n");
 
         for (ExecutiveFinding f : seedFindings) {
             sb.append(String.format(
-                    "- Rank %d | Severidad: %s | Titulo base: %s | Impacto MXN: %.2f | Delta %%: %.1f | Metricas: %s%n",
-                    f.rank(), f.severity(), f.title(), f.financialImpactMxn(), f.deltaPercentage(), f.supportingMetrics()));
+                    "- Rank %d | Severidad: %s | Titulo base: %s | Impacto USD/mes: %.2f | Ahorro Anual USD: %.2f | Delta %%: %.1f | Metricas: %s%n",
+                    f.rank(), f.severity(), f.title(), f.financialImpactUsd(), f.annualizedSavingsUsd(),
+                    f.deltaPercentage(), f.supportingMetrics()));
         }
 
         sb.append("""
@@ -167,10 +167,10 @@ public class BedrockInsightsService {
                   {
                     "rank": 1,
                     "severity": "CRITICO",
-                    "title": "Titulo ejecutivo corto",
-                    "executiveSummary": "Resumen en 1-2 frases con impacto exacto",
-                    "rootCause": "Explicacion de causa raiz cruzando las fuentes",
-                    "recommendation": "Accion operativa concreta para eliminar la fuga"
+                    "title": "Titulo ejecutivo FinOps corto",
+                    "executiveSummary": "Resumen en 1-2 frases con impacto exacto en USD",
+                    "rootCause": "Explicacion de causa raiz cruzando facturacion CUR, inventario y metricas CloudWatch",
+                    "recommendation": "Accion tecnica concreta de remediacion FinOps (ej. rightsizing, VPC Endpoint, Bedrock routing, Instance Scheduler)"
                   }
                 ]
                 """);
@@ -216,7 +216,8 @@ public class BedrockInsightsService {
                         textOr(node, "executiveSummary", seed.executiveSummary()),
                         textOr(node, "rootCause", seed.rootCause()),
                         textOr(node, "recommendation", seed.recommendation()),
-                        seed.financialImpactMxn(),
+                        seed.financialImpactUsd(),
+                        seed.annualizedSavingsUsd(),
                         seed.deltaPercentage(),
                         seed.sourcesCrossed(),
                         seed.evidenceSql(),

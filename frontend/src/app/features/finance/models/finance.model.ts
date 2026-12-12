@@ -1,41 +1,58 @@
-export type ExpenseCategory =
-  | 'Vivienda'
-  | 'Alimentación'
-  | 'Transporte'
-  | 'Servicios'
-  | 'Salud'
-  | 'Entretenimiento'
-  | 'Educación'
-  | 'Suscripciones';
+export type CloudServiceCategory =
+  | 'EC2 Compute'
+  | 'RDS Databases'
+  | 'EBS Storage'
+  | 'S3 Storage'
+  | 'NAT & Network'
+  | 'ELB & EIP'
+  | 'AWS Lambda'
+  | 'CloudWatch Logs'
+  | 'Amazon Bedrock'
+  | 'Soporte & Otros';
 
-export interface ExpenseItem {
+export type CloudEnvironment = 'prod' | 'staging' | 'dev' | 'shared';
+
+export interface CloudSpendItem {
   id: number;
   name: string;
-  category: ExpenseCategory;
-  amount: number;
+  category: CloudServiceCategory;
+  environment: CloudEnvironment;
+  amountUsd: number;
+  wasteUsd: number;
   date: string;
+  origin: 'Radar' | 'Manual';
 }
 
-export interface MonthlyFinanceStat {
+export interface MonthlyCloudBudgetStat {
   month: string;
-  income: number;
-  expenses: number;
-  budgetBalance: number;
+  budgetAllocatedUsd: number;
+  cloudSpendUsd: number;
+  forecastSpendUsd: number;
+  detectedWasteUsd: number;
+  availableBudgetUsd: number;
 }
 
-export type IncomeFrequency = 'Semanal' | 'Quincenal' | 'Mensual';
+export type BudgetAllocationFrequency = 'Mensual' | 'Trimestral' | 'Anual';
 
-export interface ScheduledIncomeConfig {
+export interface ScheduledBudgetConfig {
   enabled: boolean;
-  amount: number;
-  frequency: IncomeFrequency;
-  nextDepositDay: number;
-  source: string;
+  amountUsd: number;
+  frequency: BudgetAllocationFrequency;
+  nextResetDay: number;
+  costCenter: string;
+  warningThresholdPct: number;
+  criticalThresholdPct: number;
 }
 
-export interface ManualIncomeEntry {
+export interface ManualBudgetAllocation {
   id: number;
   source: string;
-  amount: number;
+  amountUsd: number;
   date: string;
+}
+
+export interface BudgetAlertStatus {
+  level: 'ok' | 'warning' | 'critical';
+  consumptionPct: number;
+  message: string;
 }

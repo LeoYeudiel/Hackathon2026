@@ -70,7 +70,7 @@ export const routes: Routes = [
           import('./features/finance/finance-dashboard.component').then(
             (m) => m.FinanceDashboardComponent,
           ),
-        title: 'Estadísticas Financieras | Radar de Fugas',
+        title: 'Presupuesto Cloud | Radar FinOps',
       },
       {
         path: 'profile',

@@ -167,6 +167,19 @@
         <span>Iniciar sesión</span>
       }
     </button>
+
+    <!-- Acceso rápido Demo Local -->
+    <button
+      type="button"
+      (click)="loginDemo()"
+      [disabled]="isSubmitting()"
+      class="glass-inset flex w-full items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-[#163a2e] hover:border-emerald-500/60 hover:text-emerald-800 dark:text-[#cce5da] dark:hover:text-emerald-300"
+    >
+      <svg class="h-4 w-4 text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </svg>
+      <span>Acceso rápido Demo FinOps (Local)</span>
+    </button>
   </form>
 
   <!-- Enlace a registro -->

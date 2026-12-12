@@ -1,0 +1,31 @@
+record_id,date,account_id,region,environment,service,resource_id,resource_type,owner_tag,state,usage_type,usage_quantity,cost_usd,avg_cpu_pct,p95_cpu_pct,avg_memory_pct,network_gb_out,requests_count,error_rate_pct,idle_hours,storage_gb,tokens_used,auto_stop_enabled
+CUR-000001,2026-11-12,acct-dev-02,us-east-1,dev,EC2,res-ec-1,cur-line-item,,active,DailySpend,19.75,37.32,11.48,16.07,12.63,0.16,8423,0.72,16,77,0,false
+CUR-000002,2026-11-13,acct-prod-01,us-east-2,prod,RDS,res-rds-2,cur-line-item,team-checkout,active,DailySpend,20.3,23.98,65.19,91.27,71.71,10.68,875,0.27,2,48,0,false
+CUR-000003,2026-11-14,acct-prod-01,us-west-2,prod,EBS,res-ebs-3,cur-line-item,team-data-eng,active,DailySpend,8.25,37.36,0,0,0,5.49,2109,0.16,2,9,0,false
+CUR-000004,2026-11-15,acct-prod-01,us-east-1,prod,S3,res-s-4,cur-line-item,team-ai-core,active,DailySpend,2.44,24.36,0,0,0,4.27,4039,0.26,2,84,0,false
+CUR-000005,2026-11-16,acct-data-03,us-east-2,staging,NAT Gateway,res-natgateway-5,cur-line-item,team-payments,active,DailySpend,4.56,35.08,0,0,0,45,7198,1.38,16,61,0,false
+CUR-000006,2026-11-17,acct-dev-02,us-west-2,dev,ELB,res-elb-6,cur-line-item,team-platform,active,DailySpend,20.26,31.35,0,0,0,14.85,5373,0.99,16,83,0,false
+CUR-000007,2026-11-18,acct-prod-01,us-east-1,prod,Lambda,res-lambda-7,cur-line-item,team-checkout,active,DailySpend,14.05,27.62,0,0,0,0.13,5666,1.2,2,71,0,false
+CUR-000008,2026-11-19,acct-prod-01,us-east-2,prod,CloudWatch,res-cloudwatch-8,cur-line-item,,active,DailySpend,11.89,18.05,0,0,0,4.69,7003,0.33,2,0,0,false
+CUR-000009,2026-11-20,acct-data-03,us-west-2,staging,Amazon Bedrock,res-amazonbedrock-9,cur-line-item,team-ai-core,active,DailySpend,4.73,33.03,0,0,0,6.59,2592,0.55,16,62,356063,false
+CUR-000010,2026-11-21,acct-prod-01,us-east-1,prod,EC2,res-ec-10,cur-line-item,team-payments,active,DailySpend,19.57,30.58,69.09,96.73,76,14.61,3026,1.28,2,94,0,false
+CUR-000011,2026-11-22,acct-dev-02,us-east-2,dev,RDS,res-rds-11,cur-line-item,team-platform,active,DailySpend,13.02,25.52,7.06,9.88,7.77,9.4,2280,0.36,16,98,0,false
+CUR-000012,2026-11-23,acct-prod-01,us-west-2,prod,EBS,res-ebs-12,cur-line-item,team-checkout,active,DailySpend,3.53,13.54,0,0,0,3.68,2262,0.67,2,61,0,false
+CUR-000013,2026-11-24,acct-data-03,us-east-1,staging,S3,res-s-13,cur-line-item,team-data-eng,active,DailySpend,7.31,18.98,0,0,0,7.38,7569,0.59,16,37,0,false
+CUR-000014,2026-11-25,acct-prod-01,us-east-2,prod,NAT Gateway,res-natgateway-14,cur-line-item,team-ai-core,active,DailySpend,9.72,28.07,0,0,0,45,725,1.49,2,75,0,false
+CUR-000015,2026-11-26,acct-prod-01,us-west-2,prod,ELB,res-elb-15,cur-line-item,,active,DailySpend,8.01,29.52,0,0,0,1.96,4733,0.33,2,83,0,false
+CUR-000016,2026-11-27,acct-dev-02,us-east-1,dev,Lambda,res-lambda-16,cur-line-item,team-platform,active,DailySpend,16.47,15.37,0,0,0,3.84,8308,1.04,16,34,0,false
+CUR-000017,2026-11-28,acct-data-03,us-east-2,staging,CloudWatch,res-cloudwatch-17,cur-line-item,team-checkout,active,DailySpend,19.69,31.69,0,0,0,2.33,2533,1.04,16,19,0,false
+CUR-000018,2026-11-29,acct-prod-01,us-west-2,prod,Amazon Bedrock,res-amazonbedrock-18,cur-line-item,team-data-eng,active,DailySpend,10.94,15.14,0,0,0,5.17,2800,0.58,2,76,277860,false
+CUR-000019,2026-11-30,acct-prod-01,us-east-1,prod,EC2,res-ec-19,cur-line-item,team-ai-core,active,DailySpend,15.45,15.64,35.65,49.91,39.22,6.07,5559,0.7,2,66,0,false
+CUR-000020,2026-12-01,acct-prod-01,us-east-2,prod,RDS,res-rds-20,cur-line-item,team-payments,active,DailySpend,9.99,29.24,54.54,76.36,59.99,8.51,5196,1.23,2,0,0,false
+CUR-000021,2026-12-02,acct-dev-02,us-west-2,dev,EBS,res-ebs-21,cur-line-item,team-platform,active,DailySpend,16.54,37.08,0,0,0,9.93,6260,1.21,16,24,0,false
+CUR-000022,2026-12-03,acct-prod-01,us-east-1,prod,S3,res-s-22,cur-line-item,,active,DailySpend,5.49,25.23,0,0,0,7.05,597,0.16,2,36,0,false
+CUR-000023,2026-12-04,acct-prod-01,us-east-2,prod,NAT Gateway,res-natgateway-23,cur-line-item,team-data-eng,active,DailySpend,3.92,74.32,0,0,0,240,8380,1.03,2,89,0,false
+CUR-000024,2026-12-05,acct-prod-01,us-west-2,prod,ELB,res-elb-24,cur-line-item,team-ai-core,active,DailySpend,9.32,34.66,0,0,0,2.08,6809,1.21,2,79,0,false
+CUR-000025,2026-12-06,acct-data-03,us-east-1,staging,Lambda,res-lambda-25,cur-line-item,team-payments,active,DailySpend,7.4,14.27,0,0,0,6.06,6003,0.12,16,18,0,false
+CUR-000026,2026-12-07,acct-dev-02,us-east-2,dev,CloudWatch,res-cloudwatch-26,cur-line-item,team-platform,active,DailySpend,20.82,22.84,0,0,0,0.73,4977,1.06,16,58,0,false
+CUR-000027,2026-12-08,acct-prod-01,us-west-2,prod,Amazon Bedrock,res-amazonbedrock-27,cur-line-item,team-checkout,active,DailySpend,16.63,73.75,0,0,0,1.96,2401,0.17,2,87,382115,false
+CUR-000028,2026-12-09,acct-prod-01,us-east-1,prod,EC2,res-ec-28,cur-line-item,team-data-eng,active,DailySpend,19.35,30.68,66.05,92.47,72.66,6.02,8454,0.97,2,60,0,false
+CUR-000029,2026-12-10,acct-data-03,us-east-2,staging,RDS,res-rds-29,cur-line-item,,active,DailySpend,15.22,36.79,5.16,7.22,5.68,9.46,2522,0.09,16,88,0,false
+CUR-000030,2026-12-11,acct-prod-01,us-west-2,prod,EBS,res-ebs-30,cur-line-item,team-payments,active,DailySpend,3.57,28.96,0,0,0,3.28,2048,1.1,2,57,0,false

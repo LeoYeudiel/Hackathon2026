@@ -1,6 +1,6 @@
 package com.hackathon.backend.radar.controller;
 
-import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,19 +33,22 @@ class RadarControllerIntegrationTest {
     }
 
     @Test
-    void shouldLoadDemoAndDetectTuesdayNightShiftAnomaly() throws Exception {
-        var userJwt = jwt().jwt(j -> j.subject("sub-radar-demo"));
+    void shouldLoad10FinOpsSourcesAndDetectCloudWaste() throws Exception {
+        var userJwt = jwt().jwt(j -> j.subject("sub-radar-finops-demo"));
 
         mockMvc.perform(post("/api/radar/demo/load").with(userJwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.kpis.crossSourceRecordsAnalyzed").value(30))
-                .andExpect(jsonPath("$.kpis.estimatedLeakageMxn").isNumber())
+                .andExpect(jsonPath("$.sources", hasSize(10)))
+                .andExpect(jsonPath("$.kpis.totalRecordsAnalyzed").value(300))
+                .andExpect(jsonPath("$.kpis.totalCloudSpendUsd", greaterThan(0.0)))
+                .andExpect(jsonPath("$.kpis.estimatedWasteUsd", greaterThan(0.0)))
+                .andExpect(jsonPath("$.kpis.annualizedSavingsUsd", greaterThan(0.0)))
                 .andExpect(jsonPath("$.topFindings", hasSize(3)))
                 .andExpect(jsonPath("$.topFindings[0].rank").value(1))
-                .andExpect(jsonPath("$.topFindings[0].title").value(containsString("Martes")))
-                .andExpect(jsonPath("$.topFindings[0].title").value(containsString("Nocturno")))
-                .andExpect(jsonPath("$.charts.shiftDayComparison").isArray())
-                .andExpect(jsonPath("$.correlatedRows", hasSize(30)));
+                .andExpect(jsonPath("$.charts.dailySpendTrend").isArray())
+                .andExpect(jsonPath("$.charts.serviceEfficiency").isArray())
+                .andExpect(jsonPath("$.charts.wasteByCategory", hasSize(4)))
+                .andExpect(jsonPath("$.correlatedRows").isArray());
 
         mockMvc.perform(get("/api/radar/analysis/latest").with(userJwt))
                 .andExpect(status().isOk())
@@ -53,41 +56,49 @@ class RadarControllerIntegrationTest {
     }
 
     @Test
-    void shouldAllowUploadingCustomSourcesAndRunningAnalysis() throws Exception {
-        var userJwt = jwt().jwt(j -> j.subject("sub-radar-upload"));
+    void shouldAllowUploadingCustomCloudSourcesAndRunningAnalysis() throws Exception {
+        var userJwt = jwt().jwt(j -> j.subject("sub-radar-finops-upload"));
 
-        MockMultipartFile invoicesCsv = new MockMultipartFile(
+        MockMultipartFile ec2Csv = new MockMultipartFile(
                 "file",
-                "facturas.csv",
+                "ec2.csv",
                 "text/csv",
                 ("""
-                        invoice_id,date,shift,plant_id,supplier,category,amount_mxn,unit_cost_mxn,units_billed
-                        F1,2026-11-09,Matutino,Planta Norte,ProveA,Insumos,15000,150,100
-                        F2,2026-11-10,Nocturno,Planta Norte,ProveB,Insumos,24000,200,120
+                        record_id,date,account_id,region,environment,service,resource_id,resource_type,owner_tag,state,usage_type,usage_quantity,cost_usd,avg_cpu_pct,p95_cpu_pct,avg_memory_pct,network_gb_out,requests_count,error_rate_pct,idle_hours,storage_gb,tokens_used,auto_stop_enabled
+                        EC2-1,2026-12-05,acct-dev-02,us-east-1,dev,EC2,i-0ec29999,m6i.2xlarge,team-platform,running,BoxUsage,24,25.0,4.2,6.5,14.0,1.2,10,0.0,20,0,0,false
                         """).getBytes(StandardCharsets.UTF_8));
 
-        MockMultipartFile energyJson = new MockMultipartFile(
+        MockMultipartFile bedrockJson = new MockMultipartFile(
                 "file",
-                "energia.json",
+                "bedrock.json",
                 "application/json",
                 ("""
                         [
-                          {"log_id":"E1","date":"2026-11-09","shift":"Matutino","plant_id":"Planta Norte","kwh_consumed":500,"deliveries_completed":40,"idle_minutes":15},
-                          {"log_id":"E2","date":"2026-11-10","shift":"Nocturno","plant_id":"Planta Norte","kwh_consumed":820,"deliveries_completed":39,"idle_minutes":95}
+                          {
+                            "record_id":"BDR-1",
+                            "date":"2026-12-05",
+                            "environment":"prod",
+                            "service":"Amazon Bedrock",
+                            "resource_id":"br-model-9",
+                            "resource_type":"anthropic.claude-3-5-sonnet",
+                            "owner_tag":"team-ai-core",
+                            "cost_usd":48.0,
+                            "tokens_used":3200000
+                          }
                         ]
                         """).getBytes(StandardCharsets.UTF_8));
 
-        mockMvc.perform(multipart("/api/radar/sources/INVOICES_CSV").file(invoicesCsv).with(userJwt))
+        mockMvc.perform(multipart("/api/radar/sources/EC2_COMPUTE").file(ec2Csv).with(userJwt))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.recordCount").value(2));
+                .andExpect(jsonPath("$.recordCount").value(1));
 
-        mockMvc.perform(multipart("/api/radar/sources/ENERGY_LOGISTICS_JSON").file(energyJson).with(userJwt))
+        mockMvc.perform(multipart("/api/radar/sources/BEDROCK_GENAI").file(bedrockJson).with(userJwt))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.recordCount").value(2));
+                .andExpect(jsonPath("$.recordCount").value(1));
 
         mockMvc.perform(post("/api/radar/analyze").with(userJwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.kpis.crossSourceRecordsAnalyzed").value(2))
+                .andExpect(jsonPath("$.kpis.totalRecordsAnalyzed").value(2))
                 .andExpect(jsonPath("$.topFindings", hasSize(3)));
     }
 }
