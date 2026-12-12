@@ -51,5 +51,5 @@ app:
       bedrock:
         enabled: ${AWS_BEDROCK_ENABLED:false}
         region: ${AWS_BEDROCK_REGION:${AWS_REGION:us-east-1}}
-        model-id: ${AWS_BEDROCK_MODEL_ID:us.anthropic.claude-3-5-sonnet-20241022-v2:0}
+        model-id: ${AWS_BEDROCK_MODEL_ID:anthropic.claude-haiku-5-5}
         max-tokens: ${AWS_BEDROCK_MAX_TOKENS:1400}
