@@ -5,7 +5,6 @@ export interface ManagedUser {
   fullName: string;
   email: string;
   role: UserRole;
-  department: string;
   phone: string;
   active: boolean;
   createdAt: string;

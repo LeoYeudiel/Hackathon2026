@@ -27,6 +27,13 @@ export interface ConfirmResetPasswordRequest {
   newPassword: string;
 }
 
+export interface UpdateProfileRequest {
+  fullName: string;
+  phone: string;
+  bio: string;
+  currency: 'MXN' | 'USD' | 'EUR';
+}
+
 export interface AuthActionResult {
   success: boolean;
   message: string;
@@ -39,7 +46,6 @@ export interface AuthUserProfile {
   fullName: string;
   email: string;
   role: 'ADMIN' | 'USER';
-  department: string;
   phone: string;
   bio: string;
   currency: 'MXN' | 'USD' | 'EUR';

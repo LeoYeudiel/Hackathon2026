@@ -89,30 +89,32 @@
         <span>Radar de Fugas</span>
       </a>
 
-      <a
-        routerLink="/app/users"
-        routerLinkActive="bg-emerald-600/15 text-emerald-900 border-emerald-500/25 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25"
-        [routerLinkActiveOptions]="{ exact: false }"
-        (click)="closeSidebar()"
-        class="group flex items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-sm font-medium text-[#2b5243] transition-all hover:bg-white/50 hover:text-[#06241b] dark:text-[#b2d4c6] dark:hover:bg-white/[0.07] dark:hover:text-white"
-      >
-        <svg
-          class="h-4 w-4 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+      @if (authService.isAdmin()) {
+        <a
+          routerLink="/app/users"
+          routerLinkActive="bg-emerald-600/15 text-emerald-900 border-emerald-500/25 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25"
+          [routerLinkActiveOptions]="{ exact: false }"
+          (click)="closeSidebar()"
+          class="group flex items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-sm font-medium text-[#2b5243] transition-all hover:bg-white/50 hover:text-[#06241b] dark:text-[#b2d4c6] dark:hover:bg-white/[0.07] dark:hover:text-white"
         >
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-        <span>Usuarios</span>
-      </a>
+          <svg
+            class="h-4 w-4 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Usuarios</span>
+        </a>
+      }
 
       <a
         routerLink="/app/finance"

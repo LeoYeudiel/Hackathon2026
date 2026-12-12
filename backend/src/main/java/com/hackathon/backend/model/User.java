@@ -13,7 +13,8 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * Entidad ORM de ejemplo vinculada al identificador unico (sub) del usuario en AWS Cognito.
+ * Entidad ORM de usuario vinculada al identificador unico (sub) en AWS Cognito
+ * o creada por un administrador desde la gestion de usuarios.
  */
 @Entity
 @Table(name = "users")
@@ -31,6 +32,24 @@ public class User {
 
     @Column(name = "full_name", length = 150)
     private String fullName;
+
+    @Column(length = 30)
+    private String phone;
+
+    @Column(length = 300)
+    private String bio;
+
+    @Column(length = 10)
+    private String currency = "USD";
+
+    @Column(name = "theme_mode", length = 10)
+    private String themeMode = "light";
+
+    @Column(name = "accent_theme", length = 20)
+    private String accentTheme = "emerald";
+
+    @Column(name = "custom_accent_hex", length = 10)
+    private String customAccentHex = "#10b981";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -60,6 +79,18 @@ public class User {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.currency == null || this.currency.isBlank()) {
+            this.currency = "USD";
+        }
+        if (this.themeMode == null || this.themeMode.isBlank()) {
+            this.themeMode = "light";
+        }
+        if (this.accentTheme == null || this.accentTheme.isBlank()) {
+            this.accentTheme = "emerald";
+        }
+        if (this.customAccentHex == null || this.customAccentHex.isBlank()) {
+            this.customAccentHex = "#10b981";
+        }
     }
 
     @PreUpdate
@@ -97,6 +128,54 @@ public class User {
 
     public void setFullName(String fullName) {
         this.fullName = fullName;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void setBio(String bio) {
+        this.bio = bio;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public String getThemeMode() {
+        return themeMode;
+    }
+
+    public void setThemeMode(String themeMode) {
+        this.themeMode = themeMode;
+    }
+
+    public String getAccentTheme() {
+        return accentTheme;
+    }
+
+    public void setAccentTheme(String accentTheme) {
+        this.accentTheme = accentTheme;
+    }
+
+    public String getCustomAccentHex() {
+        return customAccentHex;
+    }
+
+    public void setCustomAccentHex(String customAccentHex) {
+        this.customAccentHex = customAccentHex;
     }
 
     public Role getRole() {

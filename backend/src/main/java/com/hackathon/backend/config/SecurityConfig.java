@@ -59,9 +59,8 @@ public class SecurityConfig {
                         auth.requestMatchers("/h2-console/**").permitAll();
                     }
                     if (allowAnonymousRadarLocal) {
-                        auth.requestMatchers("/api/radar/**").permitAll();
+                        auth.requestMatchers("/api/radar/**", "/api/finance/**").permitAll();
                     }
-                    auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
                     auth.requestMatchers("/api/**").authenticated();
                     auth.anyRequest().authenticated();
                 })

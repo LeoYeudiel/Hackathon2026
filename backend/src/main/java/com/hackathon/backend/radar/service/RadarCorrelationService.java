@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -64,6 +65,7 @@ public class RadarCorrelationService {
     private final AwsS3Properties s3Properties;
     private final AwsRadarProperties radarProperties;
     private final ObjectMapper objectMapper;
+    private final RadarPersistenceService persistenceService;
 
     private final Map<String, WorkspaceState> workspaces = new ConcurrentHashMap<>();
 
@@ -76,6 +78,29 @@ public class RadarCorrelationService {
             AwsS3Properties s3Properties,
             AwsRadarProperties radarProperties,
             ObjectMapper objectMapper) {
+        this(
+                parser,
+                sampleDataService,
+                athenaQueryService,
+                bedrockInsightsService,
+                s3Client,
+                s3Properties,
+                radarProperties,
+                objectMapper,
+                null);
+    }
+
+    @Autowired
+    public RadarCorrelationService(
+            RadarDatasetParser parser,
+            RadarSampleDataService sampleDataService,
+            AthenaQueryService athenaQueryService,
+            BedrockInsightsService bedrockInsightsService,
+            S3Client s3Client,
+            AwsS3Properties s3Properties,
+            AwsRadarProperties radarProperties,
+            ObjectMapper objectMapper,
+            RadarPersistenceService persistenceService) {
         this.parser = parser;
         this.sampleDataService = sampleDataService;
         this.athenaQueryService = athenaQueryService;
@@ -84,17 +109,26 @@ public class RadarCorrelationService {
         this.s3Properties = s3Properties;
         this.radarProperties = radarProperties;
         this.objectMapper = objectMapper;
+        this.persistenceService = persistenceService;
     }
 
     public RadarStatusResponse getStatus(String workspaceId) {
         WorkspaceState state = getOrCreateWorkspace(workspaceId);
+        if (state.latestAnalysis == null && persistenceService != null) {
+            persistenceService.findLatestAnalysis(workspaceId).ifPresent(saved -> {
+                state.latestAnalysis = saved;
+                restoreSummariesFromAnalysis(state, saved);
+            });
+        }
         List<SourceUploadSummary> summaries = buildSourceSummaries(state);
         long loadedSources = summaries.stream().filter(s -> s.recordCount() > 0).count();
+        boolean hasLatest = state.latestAnalysis != null
+                || (persistenceService != null && persistenceService.hasLatestAnalysis(workspaceId));
         return new RadarStatusResponse(
                 buildAwsStatus(),
                 summaries,
                 loadedSources >= 2,
-                state.latestAnalysis != null);
+                hasLatest);
     }
 
     public SourceUploadSummary uploadSource(
@@ -156,7 +190,20 @@ public class RadarCorrelationService {
     }
 
     public RadarAnalysisResponse loadDemoAndAnalyze(String workspaceId) {
-        for (DataSourceType type : DataSourceType.values()) {
+        return loadDemoAndAnalyze(workspaceId, null);
+    }
+
+    public RadarAnalysisResponse loadDemoAndAnalyze(String workspaceId, List<DataSourceType> selectedSources) {
+        List<DataSourceType> targets =
+                selectedSources != null && selectedSources.size() >= 2
+                        ? selectedSources.stream().distinct().toList()
+                        : Arrays.asList(DataSourceType.values());
+
+        WorkspaceState state = getOrCreateWorkspace(workspaceId);
+        state.aggregates.clear();
+        state.summaries.clear();
+
+        for (DataSourceType type : targets) {
             var sample = sampleDataService.openSampleStream(type);
             try (InputStream stream = sample.inputStream()) {
                 uploadSource(type, sample.fileName(), sample.contentType(), stream, sample.sizeBytes(), workspaceId);
@@ -168,7 +215,30 @@ public class RadarCorrelationService {
     }
 
     public Optional<RadarAnalysisResponse> getLatestAnalysis(String workspaceId) {
-        return Optional.ofNullable(getOrCreateWorkspace(workspaceId).latestAnalysis);
+        WorkspaceState state = getOrCreateWorkspace(workspaceId);
+        if (state.latestAnalysis != null) {
+            return Optional.of(state.latestAnalysis);
+        }
+        if (persistenceService != null) {
+            Optional<RadarAnalysisResponse> persisted = persistenceService.findLatestAnalysis(workspaceId);
+            persisted.ifPresent(saved -> {
+                state.latestAnalysis = saved;
+                restoreSummariesFromAnalysis(state, saved);
+            });
+            return persisted;
+        }
+        return Optional.empty();
+    }
+
+    private void restoreSummariesFromAnalysis(WorkspaceState state, RadarAnalysisResponse saved) {
+        if (saved.sources() == null || !state.summaries.isEmpty()) {
+            return;
+        }
+        for (SourceUploadSummary summary : saved.sources()) {
+            if (summary.sourceType() != null && summary.recordCount() > 0) {
+                state.summaries.put(summary.sourceType(), summary);
+            }
+        }
     }
 
     public RadarAnalysisResponse analyze(String workspaceId) {
@@ -219,6 +289,9 @@ public class RadarCorrelationService {
                 buildSourceSummaries(state));
 
         state.latestAnalysis = response;
+        if (persistenceService != null) {
+            persistenceService.saveAnalysis(workspaceId, response);
+        }
         return response;
     }
 

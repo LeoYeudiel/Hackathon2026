@@ -5,15 +5,19 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +29,9 @@ class RadarControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Test
     void radarEndpointsRequireJwtInNonLocalProfiles() throws Exception {
@@ -50,9 +57,30 @@ class RadarControllerIntegrationTest {
                 .andExpect(jsonPath("$.charts.wasteByCategory", hasSize(4)))
                 .andExpect(jsonPath("$.correlatedRows").isArray());
 
-        mockMvc.perform(get("/api/radar/analysis/latest").with(userJwt))
+        String latestJson = mockMvc.perform(get("/api/radar/analysis/latest").with(userJwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.topFindings", hasSize(3)));
+                .andExpect(jsonPath("$.topFindings", hasSize(3)))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        JsonNode analysisNode = objectMapper.readTree(latestJson);
+        String analysisId = analysisNode.get("analysisId").asText();
+
+        mockMvc.perform(get("/api/radar/analyses").with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].analysisId").value(analysisId));
+
+        mockMvc.perform(patch("/api/radar/analysis/" + analysisId + "/findings/1/status")
+                        .with(userJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"RESUELTO\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.1").value("RESUELTO"));
+
+        mockMvc.perform(get("/api/radar/analysis/" + analysisId + "/findings/status").with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.1").value("RESUELTO"));
     }
 
     @Test
@@ -99,6 +127,23 @@ class RadarControllerIntegrationTest {
         mockMvc.perform(post("/api/radar/analyze").with(userJwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kpis.totalRecordsAnalyzed").value(2))
+                .andExpect(jsonPath("$.topFindings", hasSize(3)));
+    }
+
+    @Test
+    void shouldLoadFilteredDemoSourcesWhenRequested() throws Exception {
+        var userJwt = jwt().jwt(j -> j.subject("sub-radar-filtered-demo"));
+
+        mockMvc.perform(post("/api/radar/demo/load")
+                        .with(userJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sources": ["CLOUD_BILLING_CUR", "EC2_COMPUTE", "BEDROCK_GENAI"]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kpis.totalRecordsAnalyzed").value(90))
                 .andExpect(jsonPath("$.topFindings", hasSize(3)));
     }
 }

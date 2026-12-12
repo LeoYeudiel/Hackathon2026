@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   OnDestroy,
+  OnInit,
   signal,
   viewChild,
 } from '@angular/core';
@@ -50,7 +51,7 @@ Chart.register(
   imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './finance-dashboard.component.html',
 })
-export class FinanceDashboardComponent implements OnDestroy {
+export class FinanceDashboardComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   readonly financeService = inject(FinanceService);
   private readonly themeService = inject(ThemeService);
@@ -152,6 +153,25 @@ export class FinanceDashboardComponent implements OnDestroy {
         this.renderComparisonBarChart(comparisonEl, allStats, dark, palette);
       }
     });
+    effect(() => {
+      const cfg = this.financeService.scheduledBudget();
+      this.scheduledBudgetForm.patchValue(
+        {
+          enabled: cfg.enabled,
+          costCenter: cfg.costCenter,
+          amountUsd: cfg.amountUsd,
+          frequency: cfg.frequency,
+          nextResetDay: cfg.nextResetDay,
+          warningThresholdPct: cfg.warningThresholdPct,
+          criticalThresholdPct: cfg.criticalThresholdPct,
+        },
+        { emitEvent: false },
+      );
+    });
+  }
+
+  ngOnInit(): void {
+    this.financeService.loadSummary().subscribe();
   }
 
   ngOnDestroy(): void {
@@ -178,18 +198,23 @@ export class FinanceDashboardComponent implements OnDestroy {
       return;
     }
     const { name, category, environment, amountUsd } = this.spendForm.getRawValue();
-    this.financeService.addCloudSpend(name, category, environment, Number(amountUsd));
-    this.spendForm.reset({
-      name: '',
-      category: 'EC2 Compute',
-      environment: 'dev',
-      amountUsd: 0,
-    });
-    this.showSpendForm.set(false);
+    this.financeService
+      .addCloudSpend(name, category, environment, Number(amountUsd))
+      .subscribe({
+        next: () => {
+          this.spendForm.reset({
+            name: '',
+            category: 'EC2 Compute',
+            environment: 'dev',
+            amountUsd: 0,
+          });
+          this.showSpendForm.set(false);
+        },
+      });
   }
 
   removeSpend(id: number): void {
-    this.financeService.deleteCloudSpend(id);
+    this.financeService.deleteCloudSpend(id).subscribe();
   }
 
   submitManualAllocation(): void {
@@ -199,11 +224,14 @@ export class FinanceDashboardComponent implements OnDestroy {
       return;
     }
     const { source, amountUsd } = this.manualAllocationForm.getRawValue();
-    this.financeService.addManualAllocation(source, Number(amountUsd));
-    this.manualAllocationForm.reset({ source: '', amountUsd: 0 });
-    this.budgetFeedback.set(
-      `Se sumaron ${this.formatUsd(Number(amountUsd))} de "${source.trim()}" al presupuesto Cloud.`,
-    );
+    this.financeService.addManualAllocation(source, Number(amountUsd)).subscribe({
+      next: () => {
+        this.manualAllocationForm.reset({ source: '', amountUsd: 0 });
+        this.budgetFeedback.set(
+          `Se sumaron ${this.formatUsd(Number(amountUsd))} de "${source.trim()}" al presupuesto Cloud en BD.`,
+        );
+      },
+    });
   }
 
   submitScheduledBudget(): void {
@@ -216,20 +244,27 @@ export class FinanceDashboardComponent implements OnDestroy {
     const warning = Number(raw.warningThresholdPct);
     const critical = Math.max(warning + 5, Number(raw.criticalThresholdPct));
 
-    this.financeService.saveScheduledBudget({
-      enabled: raw.enabled,
-      costCenter: raw.costCenter.trim(),
-      amountUsd: Number(raw.amountUsd),
-      frequency: raw.frequency,
-      nextResetDay: Number(raw.nextResetDay),
-      warningThresholdPct: warning,
-      criticalThresholdPct: critical,
-    });
-    this.budgetFeedback.set(
-      raw.enabled
-        ? `Presupuesto Cloud (${raw.frequency}) fijado en ${this.formatUsd(Number(raw.amountUsd))} con alertas al ${warning}% / ${critical}%.`
-        : 'Asignación automática de presupuesto pausada.',
-    );
+    this.financeService
+      .saveScheduledBudget({
+        enabled: raw.enabled,
+        costCenter: raw.costCenter.trim(),
+        amountUsd: Number(raw.amountUsd),
+        frequency: raw.frequency,
+        nextResetDay: Number(raw.nextResetDay),
+        warningThresholdPct: warning,
+        criticalThresholdPct: critical,
+        onboardingCompleted: true,
+        selectedSources: this.financeService.selectedSources(),
+      })
+      .subscribe({
+        next: () => {
+          this.budgetFeedback.set(
+            raw.enabled
+              ? `Presupuesto Cloud (${raw.frequency}) guardado en BD en ${this.formatUsd(Number(raw.amountUsd))} con alertas al ${warning}% / ${critical}%.`
+              : 'Asignación automática de presupuesto pausada en BD.',
+          );
+        },
+      });
   }
 
   formatUsd(value: number): string {

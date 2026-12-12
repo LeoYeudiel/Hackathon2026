@@ -26,6 +26,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { AccentChartPalette, ThemeService } from '../../core/services/theme.service';
+import { FinanceService } from '../finance/services/finance.service';
 import {
   DailySpendPoint,
   DataSourceType,
@@ -69,6 +70,7 @@ interface SourceCardMeta {
 })
 export class RadarDashboardComponent implements OnInit, OnDestroy {
   readonly radarService = inject(RadarService);
+  readonly financeService = inject(FinanceService);
   private readonly themeService = inject(ThemeService);
 
   private readonly dailyTrendCanvas =
@@ -208,9 +210,20 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     });
   });
 
+  readonly activeSourceCards = computed(() => {
+    const selected = this.financeService.selectedSources();
+    if (!selected || selected.length === 0) {
+      return this.sourceCards;
+    }
+    const allowed = new Set(selected);
+    const filtered = this.sourceCards.filter((card) => allowed.has(card.type));
+    return filtered.length > 0 ? filtered : this.sourceCards;
+  });
+
   readonly loadedSourcesCount = computed(() => {
     const sources = this.radarService.status()?.sources ?? [];
-    return sources.filter((s) => s.recordCount > 0).length;
+    const allowed = new Set(this.activeSourceCards().map((c) => c.type));
+    return sources.filter((s) => allowed.has(s.sourceType) && s.recordCount > 0).length;
   });
 
   readonly remediationProgressPct = computed(() => {
@@ -253,6 +266,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.financeService.ensureSummaryLoaded().subscribe();
     this.radarService.fetchStatus().subscribe({
       next: (status) => {
         if (status.hasLatestAnalysis) {
@@ -327,7 +341,9 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   }
 
   loadDemo(): void {
-    this.radarService.loadDemoAndAnalyze().subscribe({
+    const activeTypes = this.activeSourceCards().map((c) => c.type);
+    const filter = activeTypes.length < this.sourceCards.length ? activeTypes : undefined;
+    this.radarService.loadDemoAndAnalyze(filter).subscribe({
       error: () => {
         this.radarService.errorMessage.set(
           'No se pudo ejecutar la demo FinOps en el backend. Verifica que Spring Boot esté activo en el puerto 8081.',

@@ -15,7 +15,10 @@
           </div>
           <p class="mt-0.5 truncate text-sm text-emerald-100/90">{{ user.email }}</p>
           <p class="mt-1 text-xs text-emerald-200/80">
-            Miembro desde {{ user.memberSince }} &bull; {{ user.department }}
+            Miembro desde {{ user.memberSince }}
+            @if (user.phone) {
+              &bull; {{ user.phone }}
+            }
           </p>
         </div>
       </div>
@@ -47,7 +50,7 @@
   <section class="glass-card p-5 lg:col-span-7">
     <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">Información personal</h2>
     <p class="mt-0.5 text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-      Los cambios se reflejan inmediatamente en el panel lateral.
+      Los cambios se guardan en la base de datos del backend y se reflejan en el panel lateral.
     </p>
 
     @if (savedMessage(); as msg) {
@@ -56,6 +59,15 @@
         class="mt-3 rounded-xl border border-emerald-300/70 bg-emerald-100/65 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-950 backdrop-blur-md dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-200"
       >
         {{ msg }}
+      </div>
+    }
+
+    @if (saveError(); as err) {
+      <div
+        role="alert"
+        class="mt-3 rounded-xl border border-rose-300/70 bg-rose-100/65 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-rose-900 backdrop-blur-md dark:border-rose-500/30 dark:bg-rose-950/60 dark:text-rose-200"
+      >
+        {{ err }}
       </div>
     }
 
@@ -84,41 +96,28 @@
             id="profile-phone"
             type="text"
             formControlName="phone"
+            placeholder="+52 55 0000 0000"
             class="glass-input block w-full px-3.5 py-2 text-sm"
           />
           @if (hasError('phone')) {
-            <p class="text-xs text-rose-600 dark:text-rose-400">Ingresa un teléfono válido.</p>
+            <p class="text-xs text-rose-600 dark:text-rose-400">Máximo 30 caracteres.</p>
           }
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div class="space-y-1">
-          <label for="profile-dept" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-            Departamento / Área
-          </label>
-          <input
-            id="profile-dept"
-            type="text"
-            formControlName="department"
-            class="glass-input block w-full px-3.5 py-2 text-sm"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label for="profile-currency" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-            Moneda preferida
-          </label>
-          <select
-            id="profile-currency"
-            formControlName="currency"
-            class="glass-input block w-full px-3.5 py-2 text-sm"
-          >
-            <option value="MXN">MXN — Peso Mexicano</option>
-            <option value="USD">USD — Dólar Estadounidense</option>
-            <option value="EUR">EUR — Euro</option>
-          </select>
-        </div>
+      <div class="space-y-1">
+        <label for="profile-currency" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+          Moneda preferida
+        </label>
+        <select
+          id="profile-currency"
+          formControlName="currency"
+          class="glass-input block w-full px-3.5 py-2 text-sm"
+        >
+          <option value="USD">USD — Dólar Estadounidense</option>
+          <option value="MXN">MXN — Peso Mexicano</option>
+          <option value="EUR">EUR — Euro</option>
+        </select>
       </div>
 
       <div class="space-y-1">
@@ -136,17 +135,18 @@
       <div class="flex justify-end pt-1">
         <button
           type="submit"
-          class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
+          [disabled]="isSaving()"
+          class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600 disabled:opacity-60"
         >
-          Guardar cambios
+          {{ isSaving() ? 'Guardando...' : 'Guardar cambios' }}
         </button>
       </div>
     </form>
   </section>
 
-  <!-- Columna derecha apilada (Tema Switch + Seguridad) -->
+  <!-- Columna derecha apilada (Tema Switch + Color de Acento + Seguridad) -->
   <div class="flex flex-col gap-3.5 lg:col-span-5">
-    <!-- Bloque Tema con Switch + Color de Acento -->
+    <!-- Bloque Tema con Switch -->
     <section class="glass-card-sage flex items-center justify-between gap-3 p-4">
       <div>
         <h3 class="text-sm font-bold text-[#06241b] dark:text-white">Apariencia visual</h3>
@@ -168,7 +168,7 @@
             {{
               authService.authMode() === 'cognito'
                 ? 'Proveedor AWS Cognito OAuth2 / JWT'
-                : 'Sesión Demo Local (sin token Cognito)'
+                : 'Sesión Demo Local (en memoria)'
             }}
           </p>
         </div>
@@ -182,6 +182,43 @@
         >
           {{ authService.authMode() === 'cognito' ? 'Cognito JWT' : 'Demo Local' }}
         </span>
+      </div>
+
+      <div class="glass-inset p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-semibold text-[#06241b] dark:text-white">
+              Rol activo: {{ authService.currentUser()?.role ?? 'USER' }}
+            </p>
+            <p class="text-[11px] text-[#28504e] dark:text-[#a2cdcb]">
+              {{
+                authService.isAdmin()
+                  ? 'Gestión de Usuarios visible en el menú lateral.'
+                  : 'Gestión de Usuarios oculta para rol USER.'
+              }}
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="toggleRole()"
+            [disabled]="isSwitchingRole()"
+            class="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-600/90 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-600 disabled:opacity-60"
+          >
+            {{
+              isSwitchingRole()
+                ? 'Cambiando...'
+                : authService.isAdmin()
+                  ? 'Cambiar a USER'
+                  : 'Cambiar a ADMIN'
+            }}
+          </button>
+        </div>
+
+        @if (roleFeedback(); as feedback) {
+          <p class="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+            {{ feedback }}
+          </p>
+        }
       </div>
 
       <div class="glass-inset p-3">

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-accent="emerald">
   <head>
     <meta charset="utf-8" />
     <title>Radar FinOps Cloud AWS | Hackathon AWS</title>
@@ -12,27 +12,6 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var stored = localStorage.getItem('theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (stored === 'dark' || (!stored && prefersDark)) {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-
-          var accent = localStorage.getItem('accent_theme');
-          var validAccents = ['emerald', 'teal', 'blue', 'indigo', 'amber', 'rose', 'custom'];
-          if (accent && validAccents.indexOf(accent) !== -1) {
-            document.documentElement.setAttribute('data-accent', accent);
-          } else {
-            document.documentElement.setAttribute('data-accent', 'emerald');
-          }
-        } catch (e) {}
-      })();
-    </script>
   </head>
   <body>
     <app-root></app-root>

@@ -1,3 +1,5 @@
+import { DataSourceType } from '../../radar/models/radar.model';
+
 export type CloudServiceCategory =
   | 'EC2 Compute'
   | 'RDS Databases'
@@ -42,6 +44,8 @@ export interface ScheduledBudgetConfig {
   costCenter: string;
   warningThresholdPct: number;
   criticalThresholdPct: number;
+  onboardingCompleted?: boolean;
+  selectedSources?: DataSourceType[];
 }
 
 export interface ManualBudgetAllocation {

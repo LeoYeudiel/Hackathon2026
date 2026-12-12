@@ -6,6 +6,8 @@ import { AuthActionResult } from '../../../core/models/auth.models';
 import { AuthService } from '../../../core/services/auth.service';
 import {
   calculatePasswordStrength,
+  cognitoPasswordPolicyValidator,
+  evaluateCognitoPasswordPolicy,
   passwordsMatchValidator,
 } from '../validators/password.validators';
 
@@ -30,12 +32,16 @@ export class RegisterComponent {
   readonly passwordValue = signal('');
 
   readonly passwordStrength = computed(() => calculatePasswordStrength(this.passwordValue()));
+  readonly passwordPolicy = computed(() => evaluateCognitoPasswordPolicy(this.passwordValue()));
 
   readonly form = this.fb.nonNullable.group(
     {
       fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(150)]],
       email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required, Validators.minLength(8)]],
+      password: [
+        '',
+        [Validators.required, Validators.minLength(8), cognitoPasswordPolicyValidator()],
+      ],
       confirmPassword: ['', [Validators.required]],
     },
     { validators: passwordsMatchValidator('password', 'confirmPassword') },

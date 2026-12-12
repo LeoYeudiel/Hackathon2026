@@ -7,7 +7,6 @@ describe('ThemeToggleComponent', () => {
   let themeService: ThemeService;
 
   beforeEach(async () => {
-    localStorage.removeItem('theme');
     document.documentElement.classList.remove('dark');
 
     await TestBed.configureTestingModule({
@@ -21,7 +20,6 @@ describe('ThemeToggleComponent', () => {
   });
 
   afterEach(() => {
-    localStorage.removeItem('theme');
     document.documentElement.classList.remove('dark');
   });
 

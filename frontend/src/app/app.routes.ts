@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { adminGuard } from './core/guards/admin.guard';
+import { onboardingGuard } from './core/guards/onboarding.guard';
 import { AuthLayoutComponent } from './features/auth/layout/auth-layout.component';
 import { AppLayoutComponent } from './features/dashboard/layout/app-layout.component';
 
@@ -51,7 +53,16 @@ export const routes: Routes = [
         pathMatch: 'full',
       },
       {
+        path: 'onboarding',
+        loadComponent: () =>
+          import('./features/onboarding/onboarding.component').then(
+            (m) => m.OnboardingComponent,
+          ),
+        title: 'Configuración Inicial | Radar FinOps',
+      },
+      {
         path: 'radar',
+        canActivate: [onboardingGuard],
         loadComponent: () =>
           import('./features/radar/radar-dashboard.component').then(
             (m) => m.RadarDashboardComponent,
@@ -60,12 +71,14 @@ export const routes: Routes = [
       },
       {
         path: 'users',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/users/users.component').then((m) => m.UsersComponent),
         title: 'Usuarios | Radar de Fugas',
       },
       {
         path: 'finance',
+        canActivate: [onboardingGuard],
         loadComponent: () =>
           import('./features/finance/finance-dashboard.component').then(
             (m) => m.FinanceDashboardComponent,

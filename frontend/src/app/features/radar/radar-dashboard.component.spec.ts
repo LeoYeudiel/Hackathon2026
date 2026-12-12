@@ -21,6 +21,35 @@ describe('RadarDashboardComponent', () => {
     httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
 
+    const financeReq = httpMock.expectOne(`${environment.apiUrl}/finance/summary`);
+    financeReq.flush({
+      budgetConfig: {
+        enabled: true,
+        amountUsd: 165000,
+        frequency: 'Mensual',
+        nextResetDay: 1,
+        costCenter: 'Plataforma Cloud AWS',
+        warningThresholdPct: 80,
+        criticalThresholdPct: 100,
+        onboardingCompleted: true,
+        selectedSources: [
+          'CLOUD_BILLING_CUR',
+          'EC2_COMPUTE',
+          'RDS_DATABASES',
+          'EBS_STORAGE',
+          'S3_OBJECTS',
+          'VPC_NAT_TRANSFER',
+          'ELB_EIP_NETWORK',
+          'LAMBDA_SERVERLESS',
+          'CLOUDWATCH_LOGS',
+          'BEDROCK_GENAI',
+        ],
+      },
+      spendItems: [],
+      allocations: [],
+      monthlyStats: [],
+    });
+
     const statusReq = httpMock.expectOne(`${environment.apiUrl}/radar/status`);
     statusReq.flush({
       awsStatus: {
@@ -40,7 +69,6 @@ describe('RadarDashboardComponent', () => {
   });
 
   afterEach(() => {
-    localStorage.removeItem('radar_finding_statuses_FIN-TEST01');
     httpMock.verify();
   });
 
@@ -52,7 +80,7 @@ describe('RadarDashboardComponent', () => {
     expect(compiled.textContent).toContain('10. Amazon Bedrock');
   });
 
-  it('should load 1M demo, render wasteByCategory breakdown, and track finding remediation', () => {
+  it('should load 1M demo, render wasteByCategory breakdown, and persist finding remediation', () => {
     component.loadDemo();
 
     const demoReq = httpMock.expectOne(`${environment.apiUrl}/radar/demo/load`);
@@ -112,6 +140,11 @@ describe('RadarDashboardComponent', () => {
       sources: [],
     });
 
+    const statusesReq = httpMock.expectOne(
+      `${environment.apiUrl}/radar/analysis/FIN-TEST01/findings/status`,
+    );
+    statusesReq.flush({ '1': 'PENDIENTE' });
+
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Top 3 Hallazgos Ejecutivos FinOps');
@@ -121,6 +154,12 @@ describe('RadarDashboardComponent', () => {
     expect(compiled.textContent).toContain('Cómputo OCIOSO');
 
     component.setFindingStatus(1, 'RESUELTO');
+    const patchReq = httpMock.expectOne(
+      `${environment.apiUrl}/radar/analysis/FIN-TEST01/findings/1/status`,
+    );
+    expect(patchReq.request.method).toBe('PATCH');
+    patchReq.flush({ '1': 'RESUELTO' });
+
     fixture.detectChanges();
     expect(component.radarService.resolvedSavingsUsd()).toBe(280000);
     expect(compiled.textContent).toContain('Ahorro recuperado: $280,000/mes');

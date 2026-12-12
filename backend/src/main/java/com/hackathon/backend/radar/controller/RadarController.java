@@ -1,17 +1,24 @@
 package com.hackathon.backend.radar.controller;
 
 import com.hackathon.backend.exception.ResourceNotFoundException;
+import com.hackathon.backend.radar.dto.LoadDemoRequest;
+import com.hackathon.backend.radar.dto.RadarAnalysisHistoryItem;
 import com.hackathon.backend.radar.dto.RadarAnalysisResponse;
 import com.hackathon.backend.radar.dto.RadarStatusResponse;
 import com.hackathon.backend.radar.dto.SourceUploadSummary;
+import com.hackathon.backend.radar.dto.UpdateFindingStatusRequest;
 import com.hackathon.backend.radar.model.DataSourceType;
 import com.hackathon.backend.radar.service.RadarCorrelationService;
+import com.hackathon.backend.radar.service.RadarPersistenceService;
 import com.hackathon.backend.radar.service.RadarSampleDataService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -21,8 +28,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -31,17 +40,20 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/radar")
-@Tag(name = "Radar FinOps AWS", description = "Ingesta multi-fuente (10 fuentes cloud), streaming 1M+ registros, Athena y Bedrock")
+@Tag(name = "Radar FinOps AWS", description = "Ingesta multi-fuente (10 fuentes cloud), streaming 1M+ registros, Athena, Bedrock y persistencia BD")
 public class RadarController {
 
     private final RadarCorrelationService correlationService;
     private final RadarSampleDataService sampleDataService;
+    private final RadarPersistenceService persistenceService;
 
     public RadarController(
             RadarCorrelationService correlationService,
-            RadarSampleDataService sampleDataService) {
+            RadarSampleDataService sampleDataService,
+            RadarPersistenceService persistenceService) {
         this.correlationService = correlationService;
         this.sampleDataService = sampleDataService;
+        this.persistenceService = persistenceService;
     }
 
     @GetMapping("/status")
@@ -72,11 +84,14 @@ public class RadarController {
     }
 
     @PostMapping("/demo/load")
-    @Operation(summary = "Cargar las 10 fuentes de ejemplo (hasta 1M registros) y detectar anomalías FinOps")
+    @Operation(summary = "Cargar fuentes de ejemplo (todas o solo las seleccionadas) y detectar anomalías FinOps")
     public RadarAnalysisResponse loadDemoAndAnalyze(
+            @RequestBody(required = false) LoadDemoRequest request,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
-        return correlationService.loadDemoAndAnalyze(resolveWorkspaceId(jwt, workspaceHeader));
+        return correlationService.loadDemoAndAnalyze(
+                resolveWorkspaceId(jwt, workspaceHeader),
+                request != null ? request.sources() : null);
     }
 
     @GetMapping("/demo/download/{sourceType}")
@@ -101,13 +116,42 @@ public class RadarController {
     }
 
     @GetMapping("/analysis/latest")
-    @Operation(summary = "Obtener el último análisis FinOps ejecutado")
+    @Operation(summary = "Obtener el último análisis FinOps ejecutado (desde caché o BD)")
     public RadarAnalysisResponse getLatestAnalysis(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
         return correlationService.getLatestAnalysis(resolveWorkspaceId(jwt, workspaceHeader))
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Aún no hay análisis ejecutado. Carga las fuentes o inicia la demo."));
+    }
+
+    @GetMapping("/analyses")
+    @Operation(summary = "Historial de últimos 10 análisis FinOps guardados en BD")
+    public List<RadarAnalysisHistoryItem> listAnalyses(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
+        return persistenceService.getHistory(resolveWorkspaceId(jwt, workspaceHeader));
+    }
+
+    @GetMapping("/analysis/{analysisId}/findings/status")
+    @Operation(summary = "Obtener estados de remediación de hallazgos desde BD")
+    public Map<Integer, String> getFindingStatuses(@PathVariable String analysisId) {
+        return persistenceService.getFindingStatuses(analysisId);
+    }
+
+    @PatchMapping("/analysis/{analysisId}/findings/{rank}/status")
+    @Operation(summary = "Actualizar y persistir en BD el estado de remediación de un hallazgo")
+    public Map<Integer, String> updateFindingStatus(
+            @PathVariable String analysisId,
+            @PathVariable int rank,
+            @Valid @RequestBody UpdateFindingStatusRequest request,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
+        return persistenceService.updateFindingStatus(
+                resolveWorkspaceId(jwt, workspaceHeader),
+                analysisId,
+                rank,
+                request.status());
     }
 
     private String resolveWorkspaceId(Jwt jwt, String workspaceHeader) {

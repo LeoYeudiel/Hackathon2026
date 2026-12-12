@@ -6,7 +6,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-            FinOps Cloud • 10 Fuentes AWS
+            FinOps Cloud • {{ activeSourceCards().length }} Servicios Configurados
           </span>
           @if (radarService.status()?.awsStatus; as aws) {
             <span class="rounded-full border border-white/60 bg-white/50 px-2.5 py-0.5 text-[11px] font-medium text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]">
@@ -18,7 +18,7 @@
           Radar FinOps de Fugas en Nube AWS
         </h1>
         <p class="max-w-3xl text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-          Carga manualmente datasets CSV/JSON de AWS CUR, EC2, RDS, EBS, S3, NAT Gateway, ELB, Lambda, CloudWatch y Amazon Bedrock (o ejecuta la demo de 1,000,000 de registros) para detectar anomalías y desperdicio operativo.
+          Carga los archivos CSV/JSON de los {{ activeSourceCards().length }} servicios AWS contemplados en tu configuración inicial (o ejecuta la demo sobre esas fuentes) para detectar anomalías y desperdicio operativo.
         </p>
       </div>
 
@@ -36,7 +36,7 @@
             </svg>
             <span>Procesando 1M de registros...</span>
           } @else {
-            <span>Cargar demo (10 fuentes / 1M datos) y detectar fugas</span>
+            <span>Cargar demo ({{ activeSourceCards().length }} fuentes) y detectar fugas</span>
           }
         </button>
 
@@ -46,15 +46,22 @@
           [disabled]="radarService.isAnalyzing() || loadedSourcesCount() < 2"
           class="glass-inset px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#06241b] hover:border-emerald-500/50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white dark:hover:text-emerald-300"
         >
-          Ejecutar análisis ({{ loadedSourcesCount() }}/10)
+          Ejecutar análisis ({{ loadedSourcesCount() }}/{{ activeSourceCards().length }})
         </button>
+
+        <a
+          routerLink="/app/onboarding"
+          class="glass-inset px-3 py-2.5 text-xs font-semibold text-emerald-800 hover:border-emerald-500/50 dark:text-emerald-300"
+        >
+          Configurar budget y servicios
+        </a>
 
         <button
           type="button"
           (click)="toggleUploadGrid()"
           class="glass-inset px-3 py-2.5 text-xs font-semibold text-[#163a2e] hover:border-emerald-500/50 dark:text-[#cce5da]"
         >
-          {{ showUploadGrid() ? 'Ocultar fuentes' : 'Ver 10 fuentes' }}
+          {{ showUploadGrid() ? 'Ocultar fuentes' : 'Ver fuentes (' + activeSourceCards().length + ')' }}
         </button>
       </div>
     </div>
@@ -98,10 +105,10 @@
     </div>
   }
 
-  <!-- Ingesta de las 10 fuentes AWS -->
+  <!-- Ingesta de los servicios AWS seleccionados -->
   @if (showUploadGrid()) {
     <section class="lg:col-span-12 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      @for (card of sourceCards; track card.type) {
+      @for (card of activeSourceCards(); track card.type) {
         @let summary = getSourceSummary(card.type);
         @let isUploading = radarService.uploadingSource() === card.type;
         <div class="glass-card flex flex-col justify-between p-3.5">

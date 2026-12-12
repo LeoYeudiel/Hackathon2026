@@ -1,4 +1,8 @@
+import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { catchError, map, Observable, of, switchMap, tap } from 'rxjs';
+import { environment } from '../../../../environments/environment';
+import { DataSourceType } from '../../radar/models/radar.model';
 import { RadarService } from '../../radar/services/radar.service';
 import {
   BudgetAlertStatus,
@@ -10,7 +14,25 @@ import {
   ScheduledBudgetConfig,
 } from '../models/finance.model';
 
-const BUDGET_CONFIG_STORAGE_KEY = 'cloud_budget_config';
+interface CloudFinanceSummaryDto {
+  budgetConfig: ScheduledBudgetConfig;
+  spendItems: CloudSpendItem[];
+  allocations: ManualBudgetAllocation[];
+  monthlyStats: MonthlyCloudBudgetStat[];
+}
+
+export const ALL_DATA_SOURCES: DataSourceType[] = [
+  'CLOUD_BILLING_CUR',
+  'EC2_COMPUTE',
+  'RDS_DATABASES',
+  'EBS_STORAGE',
+  'S3_OBJECTS',
+  'VPC_NAT_TRANSFER',
+  'ELB_EIP_NETWORK',
+  'LAMBDA_SERVERLESS',
+  'CLOUDWATCH_LOGS',
+  'BEDROCK_GENAI',
+];
 
 const DEFAULT_SCHEDULED_BUDGET: ScheduledBudgetConfig = {
   enabled: true,
@@ -20,233 +42,32 @@ const DEFAULT_SCHEDULED_BUDGET: ScheduledBudgetConfig = {
   costCenter: 'Plataforma Cloud AWS • FinOps',
   warningThresholdPct: 80,
   criticalThresholdPct: 100,
+  onboardingCompleted: false,
+  selectedSources: ALL_DATA_SOURCES,
 };
-
-const INITIAL_MONTHLY_STATS: MonthlyCloudBudgetStat[] = [
-  {
-    month: 'Ene',
-    budgetAllocatedUsd: 145000,
-    cloudSpendUsd: 112400,
-    forecastSpendUsd: 116000,
-    detectedWasteUsd: 18500,
-    availableBudgetUsd: 32600,
-  },
-  {
-    month: 'Feb',
-    budgetAllocatedUsd: 145000,
-    cloudSpendUsd: 118900,
-    forecastSpendUsd: 121000,
-    detectedWasteUsd: 21200,
-    availableBudgetUsd: 26100,
-  },
-  {
-    month: 'Mar',
-    budgetAllocatedUsd: 150000,
-    cloudSpendUsd: 126400,
-    forecastSpendUsd: 129000,
-    detectedWasteUsd: 24800,
-    availableBudgetUsd: 23600,
-  },
-  {
-    month: 'Abr',
-    budgetAllocatedUsd: 150000,
-    cloudSpendUsd: 123500,
-    forecastSpendUsd: 126500,
-    detectedWasteUsd: 22100,
-    availableBudgetUsd: 26500,
-  },
-  {
-    month: 'May',
-    budgetAllocatedUsd: 155000,
-    cloudSpendUsd: 134200,
-    forecastSpendUsd: 138000,
-    detectedWasteUsd: 27900,
-    availableBudgetUsd: 20800,
-  },
-  {
-    month: 'Jun',
-    budgetAllocatedUsd: 155000,
-    cloudSpendUsd: 139800,
-    forecastSpendUsd: 144000,
-    detectedWasteUsd: 31400,
-    availableBudgetUsd: 15200,
-  },
-  {
-    month: 'Jul',
-    budgetAllocatedUsd: 160000,
-    cloudSpendUsd: 146500,
-    forecastSpendUsd: 151000,
-    detectedWasteUsd: 34200,
-    availableBudgetUsd: 13500,
-  },
-  {
-    month: 'Ago',
-    budgetAllocatedUsd: 160000,
-    cloudSpendUsd: 141300,
-    forecastSpendUsd: 145000,
-    detectedWasteUsd: 29600,
-    availableBudgetUsd: 18700,
-  },
-  {
-    month: 'Sep',
-    budgetAllocatedUsd: 160000,
-    cloudSpendUsd: 149800,
-    forecastSpendUsd: 155000,
-    detectedWasteUsd: 36500,
-    availableBudgetUsd: 10200,
-  },
-  {
-    month: 'Oct',
-    budgetAllocatedUsd: 165000,
-    cloudSpendUsd: 154200,
-    forecastSpendUsd: 161000,
-    detectedWasteUsd: 38900,
-    availableBudgetUsd: 10800,
-  },
-  {
-    month: 'Nov',
-    budgetAllocatedUsd: 165000,
-    cloudSpendUsd: 158400,
-    forecastSpendUsd: 166000,
-    detectedWasteUsd: 42100,
-    availableBudgetUsd: 6600,
-  },
-  {
-    month: 'Dic',
-    budgetAllocatedUsd: 165000,
-    cloudSpendUsd: 148200,
-    forecastSpendUsd: 159500,
-    detectedWasteUsd: 39400,
-    availableBudgetUsd: 16800,
-  },
-];
-
-const INITIAL_CLOUD_SPEND_ITEMS: CloudSpendItem[] = [
-  {
-    id: 1,
-    name: 'Clúster EC2 Compute (m6i.2xlarge Dev/Staging)',
-    category: 'EC2 Compute',
-    environment: 'staging',
-    amountUsd: 34800,
-    wasteUsd: 14200,
-    date: '2026-12-01',
-    origin: 'Manual',
-  },
-  {
-    id: 2,
-    name: 'Amazon RDS PostgreSQL Multi-AZ',
-    category: 'RDS Databases',
-    environment: 'prod',
-    amountUsd: 28400,
-    wasteUsd: 6100,
-    date: '2026-12-02',
-    origin: 'Manual',
-  },
-  {
-    id: 3,
-    name: 'Amazon Bedrock Claude / Tokens Inferencia',
-    category: 'Amazon Bedrock',
-    environment: 'prod',
-    amountUsd: 21500,
-    wasteUsd: 5900,
-    date: '2026-12-03',
-    origin: 'Manual',
-  },
-  {
-    id: 4,
-    name: 'NAT Gateway Cross-AZ Data Processing',
-    category: 'NAT & Network',
-    environment: 'prod',
-    amountUsd: 14900,
-    wasteUsd: 4800,
-    date: '2026-12-04',
-    origin: 'Manual',
-  },
-  {
-    id: 5,
-    name: 'Volúmenes EBS gp3 / gp2 Unattached',
-    category: 'EBS Storage',
-    environment: 'dev',
-    amountUsd: 9600,
-    wasteUsd: 3400,
-    date: '2026-12-05',
-    origin: 'Manual',
-  },
-  {
-    id: 6,
-    name: 'Buckets Amazon S3 Data Lake Standard',
-    category: 'S3 Storage',
-    environment: 'shared',
-    amountUsd: 11200,
-    wasteUsd: 2100,
-    date: '2026-12-05',
-    origin: 'Manual',
-  },
-  {
-    id: 7,
-    name: 'Application Load Balancers & Elastic IPs',
-    category: 'ELB & EIP',
-    environment: 'staging',
-    amountUsd: 6400,
-    wasteUsd: 1350,
-    date: '2026-12-06',
-    origin: 'Manual',
-  },
-  {
-    id: 8,
-    name: 'AWS Lambda ETL & Workers Serverless',
-    category: 'AWS Lambda',
-    environment: 'prod',
-    amountUsd: 7800,
-    wasteUsd: 950,
-    date: '2026-12-07',
-    origin: 'Manual',
-  },
-  {
-    id: 9,
-    name: 'CloudWatch Logs Ingesta Debug',
-    category: 'CloudWatch Logs',
-    environment: 'dev',
-    amountUsd: 6900,
-    wasteUsd: 2700,
-    date: '2026-12-08',
-    origin: 'Manual',
-  },
-  {
-    id: 10,
-    name: 'AWS Enterprise Support & Tax',
-    category: 'Soporte & Otros',
-    environment: 'shared',
-    amountUsd: 6700,
-    wasteUsd: 0,
-    date: '2026-12-09',
-    origin: 'Manual',
-  },
-];
-
-const INITIAL_MANUAL_ALLOCATIONS: ManualBudgetAllocation[] = [
-  { id: 1, source: 'Créditos AWS Activate / POC FinOps', amountUsd: 15000, date: '2026-12-04' },
-  { id: 2, source: 'Ampliación presupuesto Q4 GenAI Bedrock', amountUsd: 10000, date: '2026-12-01' },
-  { id: 3, source: 'Reasignación ahorro Savings Plans EC2', amountUsd: 6500, date: '2026-11-26' },
-];
 
 @Injectable({ providedIn: 'root' })
 export class FinanceService {
+  private readonly http = inject(HttpClient);
   private readonly radarService = inject(RadarService);
+  private readonly baseUrl = `${environment.apiUrl}/finance`;
 
-  private readonly baseMonthlyStatsSignal =
-    signal<MonthlyCloudBudgetStat[]>(INITIAL_MONTHLY_STATS);
-  private readonly manualSpendItemsSignal =
-    signal<CloudSpendItem[]>(INITIAL_CLOUD_SPEND_ITEMS);
-  private readonly scheduledBudgetSignal = signal<ScheduledBudgetConfig>(
-    this.loadStoredBudgetConfig(),
-  );
-  private readonly manualAllocationsSignal = signal<ManualBudgetAllocation[]>(
-    INITIAL_MANUAL_ALLOCATIONS,
-  );
+  private readonly baseMonthlyStatsSignal = signal<MonthlyCloudBudgetStat[]>([]);
+  private readonly manualSpendItemsSignal = signal<CloudSpendItem[]>([]);
+  private readonly scheduledBudgetSignal = signal<ScheduledBudgetConfig>(DEFAULT_SCHEDULED_BUDGET);
+  private readonly manualAllocationsSignal = signal<ManualBudgetAllocation[]>([]);
 
   readonly scheduledBudget = this.scheduledBudgetSignal.asReadonly();
   readonly manualAllocations = this.manualAllocationsSignal.asReadonly();
+  readonly isLoading = signal(false);
+  readonly summaryLoaded = signal(false);
+  readonly onboardingCompleted = computed(() =>
+    Boolean(this.scheduledBudgetSignal().onboardingCompleted),
+  );
+  readonly selectedSources = computed<DataSourceType[]>(() => {
+    const sources = this.scheduledBudgetSignal().selectedSources;
+    return sources && sources.length > 0 ? sources : ALL_DATA_SOURCES;
+  });
 
   readonly isSyncedWithRadar = computed(() => this.radarService.analysis() !== null);
 
@@ -292,16 +113,16 @@ export class FinanceService {
 
   readonly cloudSpendItems = computed<CloudSpendItem[]>(() => {
     const analysis = this.radarService.analysis();
-    const manualItems = this.manualSpendItemsSignal();
+    const persistedItems = this.manualSpendItemsSignal();
 
     if (!analysis) {
-      return manualItems;
+      return persistedItems;
     }
 
     const radarItems: CloudSpendItem[] = analysis.charts.serviceEfficiency
       .slice(0, 12)
       .map((pt, idx) => ({
-        id: 10_000 + idx,
+        id: 100_000 + idx,
         name: `${pt.service} (${pt.environment.toUpperCase()})`,
         category: mapServiceToCategory(pt.service),
         environment: normalizeEnvironment(pt.environment),
@@ -311,8 +132,7 @@ export class FinanceService {
         origin: 'Radar',
       }));
 
-    const userAddedManual = manualItems.filter((item) => item.id > 10);
-    return [...userAddedManual, ...radarItems];
+    return [...persistedItems, ...radarItems];
   });
 
   readonly currentBudget = computed(() => {
@@ -322,7 +142,9 @@ export class FinanceService {
 
   readonly currentMonthBudgetAllocated = computed(() => {
     const stats = this.monthlyStats();
-    return stats.length > 0 ? stats[stats.length - 1].budgetAllocatedUsd : 0;
+    return stats.length > 0
+      ? stats[stats.length - 1].budgetAllocatedUsd
+      : this.scheduledBudgetSignal().amountUsd;
   });
 
   readonly currentMonthSpend = computed(() => {
@@ -374,117 +196,86 @@ export class FinanceService {
     };
   });
 
+  ensureSummaryLoaded(): Observable<void> {
+    if (this.summaryLoaded()) {
+      return of(undefined);
+    }
+    return this.loadSummary();
+  }
+
+  loadSummary(): Observable<void> {
+    this.isLoading.set(true);
+    return this.http.get<CloudFinanceSummaryDto>(`${this.baseUrl}/summary`).pipe(
+      tap((summary) => {
+        this.applySummary(summary);
+        this.summaryLoaded.set(true);
+        this.isLoading.set(false);
+      }),
+      map(() => undefined),
+      catchError(() => {
+        this.isLoading.set(false);
+        return of(undefined);
+      }),
+    );
+  }
+
   addCloudSpend(
     name: string,
     category: CloudServiceCategory,
     environment: CloudEnvironment,
     amountUsd: number,
-  ): CloudSpendItem {
-    const current = this.manualSpendItemsSignal();
-    const nextId = current.length > 0 ? Math.max(...current.map((e) => e.id)) + 1 : 1;
-    const item: CloudSpendItem = {
-      id: nextId,
-      name: name.trim(),
-      category,
-      environment,
-      amountUsd,
-      wasteUsd: Math.round(amountUsd * 0.2),
-      date: new Date().toISOString().slice(0, 10),
-      origin: 'Manual',
-    };
-
-    this.manualSpendItemsSignal.update((list) => [item, ...list]);
-    this.adjustLatestMonth(0, amountUsd);
-    return item;
-  }
-
-  deleteCloudSpend(id: number): void {
-    const target = this.manualSpendItemsSignal().find((e) => e.id === id);
-    if (!target) {
-      return;
-    }
-    this.manualSpendItemsSignal.update((list) => list.filter((e) => e.id !== id));
-    this.adjustLatestMonth(0, -target.amountUsd);
-  }
-
-  addManualAllocation(source: string, amountUsd: number): ManualBudgetAllocation {
-    const current = this.manualAllocationsSignal();
-    const nextId = current.length > 0 ? Math.max(...current.map((i) => i.id)) + 1 : 1;
-    const entry: ManualBudgetAllocation = {
-      id: nextId,
-      source: source.trim(),
-      amountUsd,
-      date: new Date().toISOString().slice(0, 10),
-    };
-
-    this.manualAllocationsSignal.update((list) => [entry, ...list]);
-    this.adjustLatestMonth(amountUsd, 0);
-    return entry;
-  }
-
-  saveScheduledBudget(config: ScheduledBudgetConfig): void {
-    const normalized: ScheduledBudgetConfig = { ...config };
-    this.scheduledBudgetSignal.set(normalized);
-    this.saveBudgetConfig(normalized);
-
-    this.baseMonthlyStatsSignal.update((stats) => {
-      if (stats.length === 0) {
-        return stats;
-      }
-      const lastIndex = stats.length - 1;
-      return stats.map((item, idx) =>
-        idx === lastIndex
-          ? {
-              ...item,
-              budgetAllocatedUsd: normalized.amountUsd,
-              availableBudgetUsd: normalized.amountUsd - item.cloudSpendUsd,
-            }
-          : item,
+  ): Observable<CloudSpendItem> {
+    return this.http
+      .post<CloudSpendItem>(`${this.baseUrl}/spend-items`, {
+        name: name.trim(),
+        category,
+        environment,
+        amountUsd,
+      })
+      .pipe(
+        switchMap((created) => this.loadSummary().pipe(map(() => created))),
       );
+  }
+
+  deleteCloudSpend(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/spend-items/${id}`).pipe(
+      switchMap(() => this.loadSummary()),
+    );
+  }
+
+  addManualAllocation(source: string, amountUsd: number): Observable<ManualBudgetAllocation> {
+    return this.http
+      .post<ManualBudgetAllocation>(`${this.baseUrl}/allocations`, {
+        source: source.trim(),
+        amountUsd,
+      })
+      .pipe(
+        switchMap((created) => this.loadSummary().pipe(map(() => created))),
+      );
+  }
+
+  saveScheduledBudget(config: ScheduledBudgetConfig): Observable<ScheduledBudgetConfig> {
+    return this.http
+      .put<ScheduledBudgetConfig>(`${this.baseUrl}/budget-config`, config)
+      .pipe(
+        switchMap((saved) => this.loadSummary().pipe(map(() => saved))),
+      );
+  }
+
+  private applySummary(summary: CloudFinanceSummaryDto): void {
+    const incoming = summary.budgetConfig ?? DEFAULT_SCHEDULED_BUDGET;
+    this.scheduledBudgetSignal.set({
+      ...DEFAULT_SCHEDULED_BUDGET,
+      ...incoming,
+      onboardingCompleted: Boolean(incoming.onboardingCompleted),
+      selectedSources:
+        incoming.selectedSources && incoming.selectedSources.length > 0
+          ? incoming.selectedSources
+          : ALL_DATA_SOURCES,
     });
-  }
-
-  private adjustLatestMonth(budgetDelta: number, spendDelta: number): void {
-    this.baseMonthlyStatsSignal.update((stats) => {
-      if (stats.length === 0) {
-        return stats;
-      }
-      const lastIndex = stats.length - 1;
-      return stats.map((item, idx) => {
-        if (idx !== lastIndex) {
-          return item;
-        }
-        const nextBudget = Math.max(0, item.budgetAllocatedUsd + budgetDelta);
-        const nextSpend = Math.max(0, item.cloudSpendUsd + spendDelta);
-        return {
-          ...item,
-          budgetAllocatedUsd: nextBudget,
-          cloudSpendUsd: nextSpend,
-          forecastSpendUsd: Math.round(nextSpend * 1.07),
-          availableBudgetUsd: nextBudget - nextSpend,
-        };
-      });
-    });
-  }
-
-  private loadStoredBudgetConfig(): ScheduledBudgetConfig {
-    try {
-      const raw = window.localStorage?.getItem(BUDGET_CONFIG_STORAGE_KEY);
-      if (!raw) {
-        return DEFAULT_SCHEDULED_BUDGET;
-      }
-      return { ...DEFAULT_SCHEDULED_BUDGET, ...(JSON.parse(raw) as Partial<ScheduledBudgetConfig>) };
-    } catch {
-      return DEFAULT_SCHEDULED_BUDGET;
-    }
-  }
-
-  private saveBudgetConfig(config: ScheduledBudgetConfig): void {
-    try {
-      window.localStorage?.setItem(BUDGET_CONFIG_STORAGE_KEY, JSON.stringify(config));
-    } catch {
-      // Ignora errores de almacenamiento restringido
-    }
+    this.manualSpendItemsSignal.set(summary.spendItems ?? []);
+    this.manualAllocationsSignal.set(summary.allocations ?? []);
+    this.baseMonthlyStatsSignal.set(summary.monthlyStats ?? []);
   }
 }
 

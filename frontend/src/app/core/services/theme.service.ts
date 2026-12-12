@@ -1,5 +1,8 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
+import { AuthSessionStore } from './auth-session.store';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -89,9 +92,6 @@ export const ACCENT_PRESETS: AccentPresetOption[] = [
   },
 ];
 
-const THEME_STORAGE_KEY = 'theme';
-const ACCENT_STORAGE_KEY = 'accent_theme';
-const CUSTOM_HEX_STORAGE_KEY = 'accent_custom_hex';
 const DEFAULT_ACCENT: AccentPresetId = 'emerald';
 const DEFAULT_CUSTOM_HEX = '#10b981';
 
@@ -125,9 +125,12 @@ const CUSTOM_CSS_VAR_KEYS = [
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly document = inject(DOCUMENT);
+  private readonly http = inject(HttpClient, { optional: true });
+  private readonly sessionStore = inject(AuthSessionStore);
+
   private readonly themeSignal = signal<ThemeMode>(this.getInitialTheme());
-  private readonly accentSignal = signal<AccentPresetId>(this.getInitialAccent());
-  private readonly customAccentHexSignal = signal<string>(this.getInitialCustomHex());
+  private readonly accentSignal = signal<AccentPresetId>(DEFAULT_ACCENT);
+  private readonly customAccentHexSignal = signal<string>(DEFAULT_CUSTOM_HEX);
 
   readonly theme = this.themeSignal.asReadonly();
   readonly isDark = computed(() => this.themeSignal() === 'dark');
@@ -178,6 +181,27 @@ export class ThemeService {
     this.applyAccent(this.accentSignal(), this.customAccentHexSignal());
   }
 
+  hydrateFromBackend(
+    themeMode?: string | null,
+    accentTheme?: string | null,
+    customHex?: string | null,
+  ): void {
+    if (themeMode === 'dark' || themeMode === 'light') {
+      this.themeSignal.set(themeMode);
+      this.applyTheme(themeMode);
+    }
+
+    const normalizedHex = customHex ? normalizeHex(customHex) : null;
+    if (normalizedHex) {
+      this.customAccentHexSignal.set(normalizedHex);
+    }
+
+    if (isValidAccentPreset(accentTheme)) {
+      this.accentSignal.set(accentTheme);
+      this.applyAccent(accentTheme, this.customAccentHexSignal());
+    }
+  }
+
   toggleTheme(): void {
     const next: ThemeMode = this.themeSignal() === 'dark' ? 'light' : 'dark';
     this.setTheme(next);
@@ -185,14 +209,14 @@ export class ThemeService {
 
   setTheme(theme: ThemeMode): void {
     this.themeSignal.set(theme);
-    this.saveStorage(THEME_STORAGE_KEY, theme);
     this.applyTheme(theme);
+    this.persistToBackend();
   }
 
   setAccent(preset: AccentPresetId): void {
     this.accentSignal.set(preset);
-    this.saveStorage(ACCENT_STORAGE_KEY, preset);
     this.applyAccent(preset, this.customAccentHexSignal());
+    this.persistToBackend();
   }
 
   setCustomAccent(hex: string): void {
@@ -202,69 +226,36 @@ export class ThemeService {
     }
     this.customAccentHexSignal.set(normalized);
     this.accentSignal.set('custom');
-    this.saveStorage(CUSTOM_HEX_STORAGE_KEY, normalized);
-    this.saveStorage(ACCENT_STORAGE_KEY, 'custom');
     this.applyAccent('custom', normalized);
+    this.persistToBackend();
   }
 
   resetAccent(): void {
     this.setAccent(DEFAULT_ACCENT);
   }
 
+  private persistToBackend(): void {
+    if (!this.http || this.sessionStore.authMode() !== 'cognito') {
+      return;
+    }
+    this.http
+      .patch(`${environment.apiUrl}/users/me/preferences`, {
+        themeMode: this.themeSignal(),
+        accentTheme: this.accentSignal(),
+        customAccentHex: this.customAccentHexSignal(),
+      })
+      .subscribe({ error: () => undefined });
+  }
+
   private getInitialTheme(): ThemeMode {
     try {
-      const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
-      if (stored === 'dark' || stored === 'light') {
-        return stored;
-      }
       if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
         return 'dark';
       }
     } catch {
-      // Ignora errores si localStorage o matchMedia no están disponibles
+      // Ignora errores si matchMedia no está disponible
     }
     return 'light';
-  }
-
-  private getInitialAccent(): AccentPresetId {
-    try {
-      const stored = window.localStorage?.getItem(ACCENT_STORAGE_KEY);
-      if (
-        stored === 'emerald' ||
-        stored === 'teal' ||
-        stored === 'blue' ||
-        stored === 'indigo' ||
-        stored === 'amber' ||
-        stored === 'rose' ||
-        stored === 'custom'
-      ) {
-        return stored;
-      }
-    } catch {
-      // Ignora errores
-    }
-    return DEFAULT_ACCENT;
-  }
-
-  private getInitialCustomHex(): string {
-    try {
-      const stored = window.localStorage?.getItem(CUSTOM_HEX_STORAGE_KEY);
-      const normalized = stored ? normalizeHex(stored) : null;
-      if (normalized) {
-        return normalized;
-      }
-    } catch {
-      // Ignora errores
-    }
-    return DEFAULT_CUSTOM_HEX;
-  }
-
-  private saveStorage(key: string, value: string): void {
-    try {
-      window.localStorage?.setItem(key, value);
-    } catch {
-      // Ignora errores de almacenamiento restringido
-    }
   }
 
   private applyTheme(theme: ThemeMode): void {
@@ -339,6 +330,18 @@ export class ThemeService {
     root.style.setProperty('--accent-bg-dark-mid', rgbToHex(hslToRgb((h + 14) % 360, 44, 7)));
     root.style.setProperty('--accent-bg-dark-end', rgbToHex(hslToRgb((h + 346) % 360, 42, 8)));
   }
+}
+
+function isValidAccentPreset(value: string | null | undefined): value is AccentPresetId {
+  return (
+    value === 'emerald' ||
+    value === 'teal' ||
+    value === 'blue' ||
+    value === 'indigo' ||
+    value === 'amber' ||
+    value === 'rose' ||
+    value === 'custom'
+  );
 }
 
 interface RgbColor {

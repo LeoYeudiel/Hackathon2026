@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ManagedUser, UserRole } from './models/user.model';
 import { UsersService } from './services/users.service';
@@ -9,9 +9,9 @@ import { UsersService } from './services/users.service';
   imports: [ReactiveFormsModule],
   templateUrl: './users.component.html',
 })
-export class UsersComponent {
+export class UsersComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
-  private readonly usersService = inject(UsersService);
+  readonly usersService = inject(UsersService);
 
   readonly searchTerm = signal('');
   readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
@@ -22,18 +22,7 @@ export class UsersComponent {
   readonly deletingUser = signal<ManagedUser | null>(null);
   readonly formSubmitted = signal(false);
   readonly feedbackMessage = signal<string | null>(null);
-
-  readonly departments = [
-    'Ingeniería Cloud',
-    'Finanzas',
-    'Producto',
-    'Seguridad',
-    'Operaciones',
-    'Arquitectura',
-    'Datos & BI',
-    'Soporte',
-    'Marketing',
-  ];
+  readonly errorMessage = signal<string | null>(null);
 
   readonly users = this.usersService.users;
 
@@ -52,7 +41,7 @@ export class UsersComponent {
         !query ||
         user.fullName.toLowerCase().includes(query) ||
         user.email.toLowerCase().includes(query) ||
-        user.department.toLowerCase().includes(query);
+        user.phone.toLowerCase().includes(query);
 
       const matchesStatus =
         status === 'all' ||
@@ -66,13 +55,21 @@ export class UsersComponent {
   });
 
   readonly userForm = this.fb.nonNullable.group({
-    fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]],
+    fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(150)]],
     email: ['', [Validators.required, Validators.email]],
     role: ['USER' as UserRole, [Validators.required]],
-    department: ['Ingeniería Cloud', [Validators.required]],
-    phone: ['', [Validators.required, Validators.minLength(7)]],
+    phone: ['', [Validators.maxLength(30)]],
     active: [true],
   });
+
+  ngOnInit(): void {
+    this.refreshFromBackend();
+  }
+
+  refreshFromBackend(): void {
+    this.errorMessage.set(null);
+    this.usersService.loadUsersFromBackend().subscribe();
+  }
 
   onSearchChange(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
@@ -92,11 +89,11 @@ export class UsersComponent {
   openCreateModal(): void {
     this.editingUser.set(null);
     this.formSubmitted.set(false);
+    this.errorMessage.set(null);
     this.userForm.reset({
       fullName: '',
       email: '',
       role: 'USER',
-      department: 'Ingeniería Cloud',
       phone: '',
       active: true,
     });
@@ -106,11 +103,11 @@ export class UsersComponent {
   openEditModal(user: ManagedUser): void {
     this.editingUser.set(user);
     this.formSubmitted.set(false);
+    this.errorMessage.set(null);
     this.userForm.reset({
       fullName: user.fullName,
       email: user.email,
       role: user.role,
-      department: user.department,
       phone: user.phone,
       active: user.active,
     });
@@ -129,6 +126,7 @@ export class UsersComponent {
 
   saveUser(): void {
     this.formSubmitted.set(true);
+    this.errorMessage.set(null);
     if (this.userForm.invalid) {
       this.userForm.markAllAsTouched();
       return;
@@ -136,30 +134,42 @@ export class UsersComponent {
 
     const raw = this.userForm.getRawValue();
     const payload = {
-      ...raw,
       fullName: raw.fullName.trim(),
       email: raw.email.trim(),
+      role: raw.role,
       phone: raw.phone.trim(),
+      active: raw.active,
     };
 
     const current = this.editingUser();
     if (current) {
-      this.usersService.updateUser(current.id, payload);
-      this.showFeedback(`Usuario "${payload.fullName}" actualizado correctamente.`);
+      this.usersService.updateUser(current.id, payload).subscribe({
+        next: (updated) => {
+          this.showFeedback(`Usuario "${updated.fullName}" actualizado en base de datos.`);
+          this.closeModal();
+        },
+        error: (err) => this.handleApiError(err, 'No se pudo actualizar el usuario.'),
+      });
     } else {
-      this.usersService.createUser(payload);
-      this.showFeedback(`Usuario "${payload.fullName}" creado correctamente.`);
+      this.usersService.createUser(payload).subscribe({
+        next: (created) => {
+          this.showFeedback(`Usuario "${created.fullName}" guardado en base de datos.`);
+          this.closeModal();
+        },
+        error: (err) => this.handleApiError(err, 'No se pudo crear el usuario.'),
+      });
     }
-
-    this.closeModal();
   }
 
   toggleUserStatus(user: ManagedUser): void {
-    const updated = this.usersService.toggleStatus(user.id);
-    if (updated) {
-      const stateLabel = updated.active ? 'habilitado' : 'deshabilitado';
-      this.showFeedback(`Usuario "${updated.fullName}" ${stateLabel}.`);
-    }
+    this.errorMessage.set(null);
+    this.usersService.toggleStatus(user).subscribe({
+      next: (updated) => {
+        const stateLabel = updated.active ? 'habilitado' : 'deshabilitado';
+        this.showFeedback(`Usuario "${updated.fullName}" ${stateLabel} en base de datos.`);
+      },
+      error: (err) => this.handleApiError(err, 'No se pudo cambiar el estado del usuario.'),
+    });
   }
 
   askDelete(user: ManagedUser): void {
@@ -175,9 +185,17 @@ export class UsersComponent {
     if (!target) {
       return;
     }
-    this.usersService.deleteUser(target.id);
-    this.deletingUser.set(null);
-    this.showFeedback(`Usuario "${target.fullName}" eliminado del listado.`);
+    this.errorMessage.set(null);
+    this.usersService.deleteUser(target.id).subscribe({
+      next: () => {
+        this.deletingUser.set(null);
+        this.showFeedback(`Usuario "${target.fullName}" eliminado de la base de datos.`);
+      },
+      error: (err) => {
+        this.deletingUser.set(null);
+        this.handleApiError(err, 'No se pudo eliminar el usuario.');
+      },
+    });
   }
 
   exportExcel(): void {
@@ -203,5 +221,9 @@ export class UsersComponent {
 
   private showFeedback(message: string): void {
     this.feedbackMessage.set(message);
+  }
+
+  private handleApiError(err: { error?: { detail?: string } }, fallback: string): void {
+    this.errorMessage.set(err?.error?.detail || fallback);
   }
 }

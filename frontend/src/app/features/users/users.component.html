@@ -1,16 +1,46 @@
 <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
   <!-- Bloque título -->
   <div class="glass-card p-4 lg:col-span-8 flex flex-col justify-center">
-    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
-      Gestión de Usuarios
-    </h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
+        Gestión de Usuarios
+      </h1>
+      <span
+        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+        [class]="
+          usersService.isSyncedWithBackend()
+            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
+            : 'border-white/60 bg-white/50 text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]'
+        "
+      >
+        <span
+          class="h-1.5 w-1.5 rounded-full"
+          [class]="usersService.isSyncedWithBackend() ? 'bg-emerald-500' : 'bg-amber-500'"
+        ></span>
+        {{ usersService.isSyncedWithBackend() ? 'Sincronizado con Backend (BD)' : 'Directorio Local' }}
+      </span>
+    </div>
     <p class="mt-0.5 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
       Crea, edita, habilita, deshabilita, elimina y exporta el directorio de usuarios en Excel.
     </p>
+    @if (usersService.syncNotice(); as notice) {
+      <p class="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+        {{ notice }}
+      </p>
+    }
   </div>
 
   <!-- Bloque acciones -->
   <div class="glass-card-mint p-4 lg:col-span-4 flex flex-wrap items-center justify-start lg:justify-end gap-2">
+    <button
+      type="button"
+      (click)="refreshFromBackend()"
+      [disabled]="usersService.isLoading()"
+      class="glass-inset inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#06241b] hover:border-emerald-500/50 hover:text-emerald-700 disabled:opacity-60 dark:text-[#f0fdf7] dark:hover:text-emerald-300"
+    >
+      <span>{{ usersService.isLoading() ? 'Cargando...' : 'Actualizar' }}</span>
+    </button>
+
     <button
       type="button"
       (click)="exportExcel()"
@@ -47,6 +77,26 @@
       <span>Nuevo usuario</span>
     </button>
   </div>
+
+  <!-- Alerta de error -->
+  @if (errorMessage(); as error) {
+    <div
+      role="alert"
+      class="lg:col-span-12 flex items-center justify-between gap-3 rounded-2xl border border-rose-300/70 bg-rose-100/70 px-4 py-2.5 text-xs sm:text-sm text-rose-900 backdrop-blur-md dark:border-rose-500/35 dark:bg-rose-950/65 dark:text-rose-200"
+    >
+      <span>{{ error }}</span>
+      <button
+        type="button"
+        (click)="errorMessage.set(null)"
+        aria-label="Cerrar alerta de error"
+        class="rounded-lg p-1 hover:bg-white/40 dark:hover:bg-white/10"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  }
 
   <!-- Alerta de feedback -->
   @if (feedbackMessage(); as message) {
@@ -131,7 +181,7 @@
           type="search"
           [value]="searchTerm()"
           (input)="onSearchChange($event)"
-          placeholder="Buscar por nombre, correo o departamento..."
+          placeholder="Buscar por nombre, correo o teléfono..."
           class="glass-input block w-full py-2 pl-9 pr-3 text-sm"
         />
       </div>
@@ -168,7 +218,7 @@
           <tr>
             <th class="px-4 py-3">Usuario</th>
             <th class="px-3.5 py-3">Rol</th>
-            <th class="px-3.5 py-3">Departamento &amp; Teléfono</th>
+            <th class="px-3.5 py-3">Teléfono</th>
             <th class="px-3.5 py-3">Estado</th>
             <th class="px-3.5 py-3">Registro</th>
             <th class="px-4 py-3 text-right">Acciones</th>
@@ -210,8 +260,9 @@
               </td>
 
               <td class="px-3.5 py-3">
-                <p class="font-medium text-[#163a2e] dark:text-[#e1f4ec]">{{ user.department }}</p>
-                <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">{{ user.phone }}</p>
+                <p class="text-xs font-medium text-[#163a2e] dark:text-[#e1f4ec]">
+                  {{ user.phone || '—' }}
+                </p>
               </td>
 
               <td class="px-3.5 py-3">
@@ -364,35 +415,20 @@
           </div>
 
           <div class="space-y-1">
-            <label for="user-dept" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Departamento
+            <label for="user-phone" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
+              Teléfono
             </label>
-            <select
-              id="user-dept"
-              formControlName="department"
+            <input
+              id="user-phone"
+              type="text"
+              formControlName="phone"
+              placeholder="+52 55 0000 0000"
               class="glass-input block w-full px-3.5 py-2 text-sm"
-            >
-              @for (dept of departments; track dept) {
-                <option [value]="dept">{{ dept }}</option>
-              }
-            </select>
+            />
+            @if (hasFieldError('phone')) {
+              <p class="text-xs text-rose-600 dark:text-rose-400">Máximo 30 caracteres.</p>
+            }
           </div>
-        </div>
-
-        <div class="space-y-1">
-          <label for="user-phone" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-            Teléfono
-          </label>
-          <input
-            id="user-phone"
-            type="text"
-            formControlName="phone"
-            placeholder="+52 55 0000 0000"
-            class="glass-input block w-full px-3.5 py-2 text-sm"
-          />
-          @if (hasFieldError('phone')) {
-            <p class="text-xs text-rose-600 dark:text-rose-400">Ingresa un teléfono válido (mín. 7 caracteres).</p>
-          }
         </div>
 
         <div class="flex items-center gap-2 pt-1">
@@ -417,9 +453,16 @@
           </button>
           <button
             type="submit"
-            class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
+            [disabled]="usersService.isSaving()"
+            class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600 disabled:opacity-60"
           >
-            {{ editingUser() ? 'Guardar cambios' : 'Crear usuario' }}
+            {{
+              usersService.isSaving()
+                ? 'Guardando...'
+                : editingUser()
+                  ? 'Guardar cambios'
+                  : 'Crear usuario'
+            }}
           </button>
         </div>
       </form>

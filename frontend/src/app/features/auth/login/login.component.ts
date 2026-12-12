@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthActionResult } from '../../../core/models/auth.models';
 import { AuthService } from '../../../core/services/auth.service';
+import { FinanceService } from '../../finance/services/finance.service';
 
 @Component({
   selector: 'app-login',
@@ -14,6 +15,7 @@ import { AuthService } from '../../../core/services/auth.service';
 export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
+  private readonly financeService = inject(FinanceService);
   private readonly router = inject(Router);
 
   readonly showPassword = signal(false);
@@ -53,7 +55,7 @@ export class LoginComponent {
         next: (result) => {
           this.statusMessage.set(result);
           if (result.success) {
-            void this.router.navigate(['/app/radar']);
+            this.navigateAfterLogin();
           }
         },
         error: () =>
@@ -70,7 +72,21 @@ export class LoginComponent {
     const result = this.authService.loginDemo(typedEmail || 'finops.demo@hackathon.aws');
     this.statusMessage.set(result);
     if (result.success) {
-      void this.router.navigate(['/app/radar']);
+      this.navigateAfterLogin();
     }
+  }
+
+  private navigateAfterLogin(): void {
+    this.financeService.loadSummary().subscribe({
+      next: () => {
+        const target = this.financeService.onboardingCompleted()
+          ? '/app/radar'
+          : '/app/onboarding';
+        void this.router.navigate([target]);
+      },
+      error: () => {
+        void this.router.navigate(['/app/radar']);
+      },
+    });
   }
 }

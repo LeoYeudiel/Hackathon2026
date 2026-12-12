@@ -1,10 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
-import { ThemeToggleComponent } from '../../shared/components/theme-toggle/theme-toggle.component';
 import { AccentPickerComponent } from '../../shared/components/accent-picker/accent-picker.component';
+import { ThemeToggleComponent } from '../../shared/components/theme-toggle/theme-toggle.component';
 
 @Component({
   selector: 'app-profile',
@@ -12,13 +13,17 @@ import { AccentPickerComponent } from '../../shared/components/accent-picker/acc
   imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, AccentPickerComponent],
   templateUrl: './profile.component.html',
 })
-export class ProfileComponent {
+export class ProfileComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly authService = inject(AuthService);
   readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
 
   readonly savedMessage = signal<string | null>(null);
+  readonly saveError = signal<string | null>(null);
+  readonly isSaving = signal(false);
+  readonly roleFeedback = signal<string | null>(null);
+  readonly isSwitchingRole = signal(false);
   readonly submitted = signal(false);
 
   readonly userInitials = computed(() => {
@@ -34,23 +39,34 @@ export class ProfileComponent {
   });
 
   readonly form = this.fb.nonNullable.group({
-    fullName: [
-      this.authService.currentUser()?.fullName ?? '',
-      [Validators.required, Validators.minLength(2), Validators.maxLength(120)],
-    ],
-    phone: [
-      this.authService.currentUser()?.phone ?? '',
-      [Validators.required, Validators.minLength(7)],
-    ],
-    department: [
-      this.authService.currentUser()?.department ?? 'Ingeniería Cloud',
-      [Validators.required],
-    ],
-    currency: [this.authService.currentUser()?.currency ?? ('MXN' as const), [Validators.required]],
-    bio: [this.authService.currentUser()?.bio ?? '', [Validators.maxLength(250)]],
+    fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(150)]],
+    phone: ['', [Validators.maxLength(30)]],
+    currency: ['USD' as 'MXN' | 'USD' | 'EUR', [Validators.required]],
+    bio: ['', [Validators.maxLength(300)]],
   });
 
-  hasError(field: 'fullName' | 'phone' | 'department'): boolean {
+  constructor() {
+    effect(() => {
+      const user = this.authService.currentUser();
+      if (user) {
+        this.form.patchValue(
+          {
+            fullName: user.fullName,
+            phone: user.phone ?? '',
+            currency: user.currency ?? 'USD',
+            bio: user.bio ?? '',
+          },
+          { emitEvent: false },
+        );
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.authService.loadRecentActivity();
+  }
+
+  hasError(field: 'fullName' | 'phone'): boolean {
     const control = this.form.controls[field];
     return control.invalid && (control.touched || this.submitted());
   }
@@ -58,6 +74,7 @@ export class ProfileComponent {
   saveProfile(): void {
     this.submitted.set(true);
     this.savedMessage.set(null);
+    this.saveError.set(null);
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -65,14 +82,38 @@ export class ProfileComponent {
     }
 
     const raw = this.form.getRawValue();
-    this.authService.updateProfile({
-      fullName: raw.fullName.trim(),
-      phone: raw.phone.trim(),
-      department: raw.department.trim(),
-      currency: raw.currency,
-      bio: raw.bio.trim(),
-    });
-    this.savedMessage.set('Tu perfil se actualizó correctamente.');
+    this.isSaving.set(true);
+    this.authService
+      .saveProfile({
+        fullName: raw.fullName.trim(),
+        phone: raw.phone.trim(),
+        currency: raw.currency,
+        bio: raw.bio.trim(),
+      })
+      .pipe(finalize(() => this.isSaving.set(false)))
+      .subscribe({
+        next: (result) => {
+          if (result.success) {
+            this.savedMessage.set(result.message);
+          } else {
+            this.saveError.set(result.message);
+          }
+        },
+        error: () => {
+          this.saveError.set('No se pudo guardar el perfil en el servidor.');
+        },
+      });
+  }
+
+  toggleRole(): void {
+    this.roleFeedback.set(null);
+    this.isSwitchingRole.set(true);
+    this.authService
+      .toggleRole()
+      .pipe(finalize(() => this.isSwitchingRole.set(false)))
+      .subscribe({
+        next: (result) => this.roleFeedback.set(result.message),
+      });
   }
 
   logout(): void {

@@ -1,169 +1,117 @@
-import { Injectable, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable, signal } from '@angular/core';
+import { catchError, finalize, map, Observable, of, tap } from 'rxjs';
 import * as XLSX from 'xlsx';
-import { ManagedUser, UserPayload } from '../models/user.model';
+import { environment } from '../../../../environments/environment';
+import { ManagedUser, UserPayload, UserRole } from '../models/user.model';
 
-const INITIAL_USERS: ManagedUser[] = [
-  {
-    id: 1,
-    fullName: 'Sofía Mendoza',
-    email: 'sofia.mendoza@hackathon.aws',
-    role: 'ADMIN',
-    department: 'Ingeniería Cloud',
-    phone: '+52 55 3102 4410',
-    active: true,
-    createdAt: '2026-01-12',
-  },
-  {
-    id: 2,
-    fullName: 'Carlos Ramírez',
-    email: 'carlos.ramirez@hackathon.aws',
-    role: 'USER',
-    department: 'Finanzas',
-    phone: '+52 55 4891 1205',
-    active: true,
-    createdAt: '2026-01-25',
-  },
-  {
-    id: 3,
-    fullName: 'Valeria Torres',
-    email: 'valeria.torres@hackathon.aws',
-    role: 'ADMIN',
-    department: 'Seguridad',
-    phone: '+52 33 2190 7784',
-    active: true,
-    createdAt: '2026-02-04',
-  },
-  {
-    id: 4,
-    fullName: 'Diego Navarro',
-    email: 'diego.navarro@hackathon.aws',
-    role: 'USER',
-    department: 'Producto',
-    phone: '+52 81 3045 9921',
-    active: true,
-    createdAt: '2026-02-18',
-  },
-  {
-    id: 5,
-    fullName: 'Mariana Castillo',
-    email: 'mariana.castillo@hackathon.aws',
-    role: 'USER',
-    department: 'Operaciones',
-    phone: '+52 55 6120 3380',
-    active: false,
-    createdAt: '2026-03-03',
-  },
-  {
-    id: 6,
-    fullName: 'Alejandro Vega',
-    email: 'alejandro.vega@hackathon.aws',
-    role: 'USER',
-    department: 'Datos & BI',
-    phone: '+52 55 7741 5502',
-    active: true,
-    createdAt: '2026-03-19',
-  },
-  {
-    id: 7,
-    fullName: 'Fernanda Ríos',
-    email: 'fernanda.rios@hackathon.aws',
-    role: 'ADMIN',
-    department: 'Arquitectura',
-    phone: '+52 33 4419 6820',
-    active: true,
-    createdAt: '2026-04-07',
-  },
-  {
-    id: 8,
-    fullName: 'Luis Herrera',
-    email: 'luis.herrera@hackathon.aws',
-    role: 'USER',
-    department: 'Soporte',
-    phone: '+52 55 8832 1044',
-    active: false,
-    createdAt: '2026-04-22',
-  },
-  {
-    id: 9,
-    fullName: 'Camila Paredes',
-    email: 'camila.paredes@hackathon.aws',
-    role: 'USER',
-    department: 'Marketing',
-    phone: '+52 81 5510 2930',
-    active: true,
-    createdAt: '2026-05-11',
-  },
-  {
-    id: 10,
-    fullName: 'Jorge Morales',
-    email: 'jorge.morales@hackathon.aws',
-    role: 'USER',
-    department: 'Finanzas',
-    phone: '+52 55 9012 4871',
-    active: true,
-    createdAt: '2026-05-29',
-  },
-  {
-    id: 11,
-    fullName: 'Elena Salazar',
-    email: 'elena.salazar@hackathon.aws',
-    role: 'USER',
-    department: 'Ingeniería Cloud',
-    phone: '+52 33 6621 0492',
-    active: false,
-    createdAt: '2026-06-14',
-  },
-  {
-    id: 12,
-    fullName: 'Mateo Domínguez',
-    email: 'mateo.dominguez@hackathon.aws',
-    role: 'USER',
-    department: 'Producto',
-    phone: '+52 55 2478 9135',
-    active: true,
-    createdAt: '2026-07-02',
-  },
-];
+interface BackendUserResponse {
+  id: number;
+  cognitoSub: string;
+  email: string;
+  fullName: string | null;
+  phone: string | null;
+  role: UserRole;
+  active: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class UsersService {
-  private readonly usersSignal = signal<ManagedUser[]>(INITIAL_USERS);
+  private readonly http = inject(HttpClient);
+  private readonly usersSignal = signal<ManagedUser[]>([]);
+
   readonly users = this.usersSignal.asReadonly();
+  readonly isLoading = signal(false);
+  readonly isSaving = signal(false);
+  readonly isSyncedWithBackend = signal(false);
+  readonly syncNotice = signal<string | null>(null);
 
-  createUser(payload: UserPayload): ManagedUser {
-    const current = this.usersSignal();
-    const nextId = current.length > 0 ? Math.max(...current.map((u) => u.id)) + 1 : 1;
-    const newUser: ManagedUser = {
-      ...payload,
-      id: nextId,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    this.usersSignal.update((list) => [newUser, ...list]);
-    return newUser;
-  }
+  loadUsersFromBackend(): Observable<ManagedUser[]> {
+    this.isLoading.set(true);
+    this.syncNotice.set(null);
 
-  updateUser(id: number, payload: UserPayload): void {
-    this.usersSignal.update((list) =>
-      list.map((user) => (user.id === id ? { ...user, ...payload } : user)),
-    );
-  }
-
-  toggleStatus(id: number): ManagedUser | undefined {
-    let updated: ManagedUser | undefined;
-    this.usersSignal.update((list) =>
-      list.map((user) => {
-        if (user.id !== id) {
-          return user;
-        }
-        updated = { ...user, active: !user.active };
-        return updated;
+    return this.http.get<BackendUserResponse[]>(`${environment.apiUrl}/users`).pipe(
+      map((rows) => rows.map((u) => this.mapBackendUser(u))),
+      tap((mapped) => {
+        this.usersSignal.set(mapped);
+        this.isSyncedWithBackend.set(true);
+        this.syncNotice.set(null);
       }),
+      catchError((err: { status?: number }) => {
+        this.isSyncedWithBackend.set(false);
+        this.usersSignal.set([]);
+        if (err?.status === 401 || err?.status === 403) {
+          this.syncNotice.set(
+            'Inicia sesión con AWS Cognito y rol ADMIN para consultar y gestionar los usuarios en la base de datos.',
+          );
+        } else {
+          this.syncNotice.set(
+            'No se pudo conectar con el backend para obtener los usuarios.',
+          );
+        }
+        return of([]);
+      }),
+      finalize(() => this.isLoading.set(false)),
     );
-    return updated;
   }
 
-  deleteUser(id: number): void {
-    this.usersSignal.update((list) => list.filter((user) => user.id !== id));
+  createUser(payload: UserPayload): Observable<ManagedUser> {
+    this.isSaving.set(true);
+    return this.http
+      .post<BackendUserResponse>(`${environment.apiUrl}/users`, payload)
+      .pipe(
+        map((u) => this.mapBackendUser(u)),
+        tap((created) => {
+          this.usersSignal.update((list) => [created, ...list]);
+          this.isSyncedWithBackend.set(true);
+        }),
+        finalize(() => this.isSaving.set(false)),
+      );
+  }
+
+  updateUser(id: number, payload: UserPayload): Observable<ManagedUser> {
+    this.isSaving.set(true);
+    return this.http
+      .put<BackendUserResponse>(`${environment.apiUrl}/users/${id}`, payload)
+      .pipe(
+        map((u) => this.mapBackendUser(u)),
+        tap((updated) => {
+          this.usersSignal.update((list) =>
+            list.map((user) => (user.id === id ? updated : user)),
+          );
+          this.isSyncedWithBackend.set(true);
+        }),
+        finalize(() => this.isSaving.set(false)),
+      );
+  }
+
+  toggleStatus(user: ManagedUser): Observable<ManagedUser> {
+    this.isSaving.set(true);
+    return this.http
+      .patch<BackendUserResponse>(`${environment.apiUrl}/users/${user.id}/status`, {
+        active: !user.active,
+      })
+      .pipe(
+        map((u) => this.mapBackendUser(u)),
+        tap((updated) => {
+          this.usersSignal.update((list) =>
+            list.map((item) => (item.id === user.id ? updated : item)),
+          );
+        }),
+        finalize(() => this.isSaving.set(false)),
+      );
+  }
+
+  deleteUser(id: number): Observable<void> {
+    this.isSaving.set(true);
+    return this.http.delete<void>(`${environment.apiUrl}/users/${id}`).pipe(
+      tap(() => {
+        this.usersSignal.update((list) => list.filter((user) => user.id !== id));
+      }),
+      finalize(() => this.isSaving.set(false)),
+    );
   }
 
   exportToExcel(rows: ManagedUser[]): void {
@@ -172,8 +120,7 @@ export class UsersService {
       'Nombre completo': user.fullName,
       'Correo electrónico': user.email,
       Rol: user.role,
-      Departamento: user.department,
-      Teléfono: user.phone,
+      Teléfono: user.phone || '—',
       Estado: user.active ? 'Habilitado' : 'Deshabilitado',
       'Fecha de registro': user.createdAt,
     }));
@@ -184,7 +131,6 @@ export class UsersService {
       { wch: 24 },
       { wch: 30 },
       { wch: 10 },
-      { wch: 20 },
       { wch: 18 },
       { wch: 14 },
       { wch: 16 },
@@ -195,5 +141,17 @@ export class UsersService {
 
     const dateStamp = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(workbook, `usuarios-hackathon-${dateStamp}.xlsx`);
+  }
+
+  private mapBackendUser(u: BackendUserResponse): ManagedUser {
+    return {
+      id: u.id,
+      fullName: u.fullName?.trim() || u.email,
+      email: u.email,
+      role: u.role === 'ADMIN' ? 'ADMIN' : 'USER',
+      phone: u.phone?.trim() ?? '',
+      active: Boolean(u.active),
+      createdAt: u.createdAt ? u.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
+    };
   }
 }

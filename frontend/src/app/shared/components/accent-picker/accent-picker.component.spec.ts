@@ -7,8 +7,6 @@ describe('AccentPickerComponent', () => {
   let themeService: ThemeService;
 
   beforeEach(async () => {
-    localStorage.removeItem('accent_theme');
-    localStorage.removeItem('accent_custom_hex');
     document.documentElement.removeAttribute('data-accent');
 
     await TestBed.configureTestingModule({
@@ -21,8 +19,6 @@ describe('AccentPickerComponent', () => {
   });
 
   afterEach(() => {
-    localStorage.removeItem('accent_theme');
-    localStorage.removeItem('accent_custom_hex');
     document.documentElement.removeAttribute('data-accent');
   });
 

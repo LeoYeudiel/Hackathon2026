@@ -10,8 +10,6 @@ import {
   SourceUploadSummary,
 } from '../models/radar.model';
 
-const STATUS_STORAGE_PREFIX = 'radar_finding_statuses_';
-
 @Injectable({ providedIn: 'root' })
 export class RadarService {
   private readonly http = inject(HttpClient);
@@ -77,10 +75,12 @@ export class RadarService {
       );
   }
 
-  loadDemoAndAnalyze(): Observable<RadarAnalysisResponse> {
+  loadDemoAndAnalyze(selectedSources?: DataSourceType[]): Observable<RadarAnalysisResponse> {
     this.errorMessage.set(null);
     this.isAnalyzing.set(true);
-    return this.http.post<RadarAnalysisResponse>(`${this.baseUrl}/demo/load`, {}).pipe(
+    const body =
+      selectedSources && selectedSources.length >= 2 ? { sources: selectedSources } : {};
+    return this.http.post<RadarAnalysisResponse>(`${this.baseUrl}/demo/load`, body).pipe(
       tap((res) => {
         this.applyAnalysis(res);
         this.status.set({
@@ -129,39 +129,58 @@ export class RadarService {
     this.findingStatuses.set(updated);
 
     const analysisId = this.analysis()?.analysisId;
-    if (analysisId) {
-      this.saveStatuses(analysisId, updated);
+    if (!analysisId) {
+      return;
     }
+
+    this.http
+      .patch<Record<string, FindingRemediationStatus>>(
+        `${this.baseUrl}/analysis/${analysisId}/findings/${rank}/status`,
+        { status: nextStatus },
+      )
+      .subscribe({
+        next: (serverMap) => {
+          if (serverMap) {
+            this.findingStatuses.set(this.normalizeStatusMap(serverMap));
+          }
+        },
+        error: () => undefined,
+      });
   }
 
   private applyAnalysis(res: RadarAnalysisResponse): void {
     this.analysis.set(res);
-    this.findingStatuses.set(this.loadStatuses(res.analysisId));
+    this.findingStatuses.set({});
+    if (res.analysisId) {
+      this.fetchFindingStatuses(res.analysisId);
+    }
   }
 
-  private loadStatuses(analysisId: string): Record<number, FindingRemediationStatus> {
-    try {
-      const raw = window.localStorage?.getItem(`${STATUS_STORAGE_PREFIX}${analysisId}`);
-      if (!raw) {
-        return {};
+  private fetchFindingStatuses(analysisId: string): void {
+    this.http
+      .get<Record<string, FindingRemediationStatus>>(
+        `${this.baseUrl}/analysis/${analysisId}/findings/status`,
+      )
+      .subscribe({
+        next: (serverMap) => {
+          if (serverMap) {
+            this.findingStatuses.set(this.normalizeStatusMap(serverMap));
+          }
+        },
+        error: () => undefined,
+      });
+  }
+
+  private normalizeStatusMap(
+    raw: Record<string, FindingRemediationStatus>,
+  ): Record<number, FindingRemediationStatus> {
+    const normalized: Record<number, FindingRemediationStatus> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const rank = Number(key);
+      if (!Number.isNaN(rank)) {
+        normalized[rank] = value;
       }
-      return JSON.parse(raw) as Record<number, FindingRemediationStatus>;
-    } catch {
-      return {};
     }
-  }
-
-  private saveStatuses(
-    analysisId: string,
-    statuses: Record<number, FindingRemediationStatus>,
-  ): void {
-    try {
-      window.localStorage?.setItem(
-        `${STATUS_STORAGE_PREFIX}${analysisId}`,
-        JSON.stringify(statuses),
-      );
-    } catch {
-      // Ignora errores de almacenamiento restringido
-    }
+    return normalized;
   }
 }
