@@ -86,6 +86,14 @@ export const routes: Routes = [
         title: 'Presupuesto Cloud | Radar FinOps',
       },
       {
+        path: 'glossary',
+        loadComponent: () =>
+          import('./features/glossary/glossary.component').then(
+            (m) => m.GlossaryComponent,
+          ),
+        title: 'Glosario FinOps | Radar de Fugas',
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile.component').then((m) => m.ProfileComponent),

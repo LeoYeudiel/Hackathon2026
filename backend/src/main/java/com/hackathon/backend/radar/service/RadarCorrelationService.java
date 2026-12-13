@@ -565,94 +565,105 @@ public class RadarCorrelationService {
 
         long anomalousDays = dailyTrend.stream().filter(DailySpendPoint::anomalous).count();
 
-        ExecutiveFinding fIdle = new ExecutiveFinding(
-                1,
-                "CRITICO",
-                String.format("EC2 y RDS No-Prod operando 24/7 al %.1f%% CPU desperdician $%,.0f USD", avgIdleCpu, Math.max(idleWaste, 1.0)),
-                String.format(
-                        "Se detectaron %d recursos EC2 y RDS en entornos dev/staging con CPU promedio de %.1f%% operando 24/7 sin apagado automático.",
-                        idleRows.size(), avgIdleCpu),
-                "El cruce entre facturación CUR, inventario y métricas CloudWatch evidencia instancias m6i.2xlarge/db.r6g.2xlarge sobredimensionadas facturando madrugadas y fines de semana.",
-                "Aplicar AWS Instance Scheduler (apagado 20:00–07:00 y fines de semana) y rightsizing de 2xlarge a large (`aws ec2 modify-instance-attribute`).",
-                round2(idleWaste),
-                round2(idleWaste * 12.0),
-                62.5,
-                List.of("AWS Billing CUR", "Amazon EC2", "Amazon RDS"),
-                """
-                SELECT service, environment, resource_type,
-                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
-                       ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd,
-                       ROUND(AVG(avg_cpu_pct), 2) AS cpu_prom_pct
-                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
-                WHERE service IN ('EC2', 'RDS') AND environment IN ('dev', 'staging')
-                GROUP BY service, environment, resource_type
-                ORDER BY desperdicio_usd DESC;""",
-                Map.of(
-                        "Recursos afectados", String.valueOf(idleRows.size()),
-                        "CPU promedio", String.format("%.1f%%", avgIdleCpu),
-                        "Desperdicio periodo", String.format("$%,.0f USD", idleWaste),
-                        "Ahorro anual", String.format("$%,.0f USD", idleWaste * 12)));
+        List<ExecutiveFinding> ordered = new ArrayList<>(3);
+
+        if (idleWaste > 0.0 && !idleRows.isEmpty()) {
+            ordered.add(new ExecutiveFinding(
+                    1,
+                    "CRITICO",
+                    String.format("EC2 y RDS No-Prod operando 24/7 al %.1f%% CPU desperdician $%,.0f USD", avgIdleCpu, idleWaste),
+                    String.format(
+                            "Se detectaron %d recursos EC2 y RDS en entornos dev/staging con CPU promedio de %.1f%% operando 24/7 sin apagado automático.",
+                            idleRows.size(), avgIdleCpu),
+                    "El cruce entre facturación CUR, inventario y métricas CloudWatch evidencia instancias m6i.2xlarge/db.r6g.2xlarge sobredimensionadas facturando madrugadas y fines de semana.",
+                    "Aplicar AWS Instance Scheduler (apagado 20:00–07:00 y fines de semana) y rightsizing de 2xlarge a large (`aws ec2 modify-instance-attribute`).",
+                    round2(idleWaste),
+                    round2(idleWaste * 12.0),
+                    62.5,
+                    List.of("AWS Billing CUR", "Amazon EC2", "Amazon RDS"),
+                    """
+                    SELECT service, environment, resource_type,
+                           ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                           ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd,
+                           ROUND(AVG(avg_cpu_pct), 2) AS cpu_prom_pct
+                    FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                    WHERE service IN ('EC2', 'RDS') AND environment IN ('dev', 'staging')
+                    GROUP BY service, environment, resource_type
+                    ORDER BY desperdicio_usd DESC;""",
+                    Map.of(
+                            "Recursos afectados", String.valueOf(idleRows.size()),
+                            "CPU promedio", String.format("%.1f%%", avgIdleCpu),
+                            "Desperdicio periodo", String.format("$%,.0f USD", idleWaste),
+                            "Ahorro anual", String.format("$%,.0f USD", idleWaste * 12))));
+        }
 
         double combinedAnomalyWaste = round2(netLogsWaste + bedrockWaste);
-        ExecutiveFinding fNetBedrock = new ExecutiveFinding(
-                2,
-                "ALTO",
-                String.format("Picos en Bedrock, NAT Gateway, Lambda y CloudWatch generan $%,.0f USD de fuga", combinedAnomalyWaste),
-                String.format(
-                        "Se identificaron %d días anómalos por tráfico saliente vía NAT Gateway, reintentos Lambda, logs sin retención y %,d tokens en Bedrock.",
-                        anomalousDays, totalBedrockTokens),
-                "Tráfico hacia S3 saliendo por NAT Gateway ($0.045/GB), bucles de error en Lambda, Log Groups debug sin expiración y uso de Claude Sonnet en prompts simples.",
-                "Crear VPC Gateway Endpoint gratuito para S3, fijar retención de 14 días en CloudWatch Logs y habilitar routing hacia Haiku/Nova Lite + Prompt Caching en Bedrock.",
-                combinedAnomalyWaste,
-                round2(combinedAnomalyWaste * 12.0),
-                48.4,
-                List.of("NAT Gateway", "AWS Lambda", "CloudWatch", "Amazon Bedrock"),
-                """
-                SELECT date, service, resource_id,
-                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
-                       ROUND(SUM(estimated_waste_usd), 2) AS fuga_usd
-                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
-                WHERE service IN ('NAT Gateway', 'Lambda', 'CloudWatch', 'Amazon Bedrock')
-                GROUP BY date, service, resource_id
-                ORDER BY fuga_usd DESC LIMIT 20;""",
-                Map.of(
-                        "Días anómalos", String.valueOf(anomalousDays),
-                        "Recursos Red/Lambda/Logs", String.valueOf(netRows.size()),
-                        "Tokens Bedrock", String.format("%,d", totalBedrockTokens),
-                        "Fuga combinada", String.format("$%,.0f USD", combinedAnomalyWaste)));
+        if (combinedAnomalyWaste > 0.0 && (!netRows.isEmpty() || !bedrockRows.isEmpty())) {
+            ordered.add(new ExecutiveFinding(
+                    2,
+                    "ALTO",
+                    String.format("Picos en Bedrock, NAT Gateway, Lambda y CloudWatch generan $%,.0f USD de fuga", combinedAnomalyWaste),
+                    String.format(
+                            "Se identificaron %d días anómalos por tráfico saliente vía NAT Gateway, reintentos Lambda, logs sin retención y %,d tokens en Bedrock.",
+                            anomalousDays, totalBedrockTokens),
+                    "Tráfico hacia S3 saliendo por NAT Gateway ($0.045/GB), bucles de error en Lambda, Log Groups debug sin expiración y uso de Claude Sonnet en prompts simples.",
+                    "Crear VPC Gateway Endpoint gratuito para S3, fijar retención de 14 días en CloudWatch Logs y habilitar routing hacia Haiku/Nova Lite + Prompt Caching en Bedrock.",
+                    combinedAnomalyWaste,
+                    round2(combinedAnomalyWaste * 12.0),
+                    48.4,
+                    List.of("NAT Gateway", "AWS Lambda", "CloudWatch", "Amazon Bedrock"),
+                    """
+                    SELECT date, service, resource_id,
+                           ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                           ROUND(SUM(estimated_waste_usd), 2) AS fuga_usd
+                    FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                    WHERE service IN ('NAT Gateway', 'Lambda', 'CloudWatch', 'Amazon Bedrock')
+                    GROUP BY date, service, resource_id
+                    ORDER BY fuga_usd DESC LIMIT 20;""",
+                    Map.of(
+                            "Días anómalos", String.valueOf(anomalousDays),
+                            "Recursos Red/Lambda/Logs", String.valueOf(netRows.size()),
+                            "Tokens Bedrock", String.format("%,d", totalBedrockTokens),
+                            "Fuga combinada", String.format("$%,.0f USD", combinedAnomalyWaste))));
+        }
 
-        ExecutiveFinding fZombies = new ExecutiveFinding(
-                3,
-                "ALTO",
-                String.format("Recursos zombis (EBS/ELB/S3) y $%,.0f USD sin etiqueta Owner", kpis.untaggedSpendUsd()),
-                String.format(
-                        "%d recursos huérfanos (volúmenes EBS unattached, ELB sin tráfico, S3 sin Lifecycle) y gasto sin tag Owner suman $%,.0f USD de desperdicio.",
-                        zombieRows.size(), zombieWaste),
-                "Aprovisionamiento manual en cuentas de desarrollo sin políticas Tag Enforcement ni reglas de ciclo de vida S3/EBS tras destruir entornos de prueba.",
-                "Eliminar volúmenes EBS `available` tras snapshot (`aws ec2 delete-volume`), borrar ELB con 0 requests, activar S3 Intelligent-Tiering y exigir tag `Owner` vía AWS Config.",
-                round2(zombieWaste),
-                round2(zombieWaste * 12.0),
-                35.0,
-                List.of("Amazon EBS", "ELB & EIP", "Amazon S3", "AWS Billing CUR"),
-                """
-                SELECT service, state, owner_tag,
-                       COUNT(*) AS registros,
-                       ROUND(SUM(cost_usd), 2) AS gasto_usd,
-                       ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd
-                FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
-                WHERE state IN ('unattached', 'unused') OR owner_tag = 'untagged'
-                GROUP BY service, state, owner_tag
-                ORDER BY desperdicio_usd DESC;""",
-                Map.of(
-                        "Recursos zombis/sin tag", String.valueOf(zombieRows.size()),
-                        "Gasto sin etiqueta", String.format("$%,.0f USD", kpis.untaggedSpendUsd()),
-                        "Desperdicio periodo", String.format("$%,.0f USD", zombieWaste),
-                        "Fuentes cruzadas", String.valueOf(state.aggregates.size())));
+        if (zombieWaste > 0.0 && (!zombieRows.isEmpty() || kpis.untaggedSpendUsd() > 0.0)) {
+            ordered.add(new ExecutiveFinding(
+                    3,
+                    "ALTO",
+                    String.format("Recursos zombis (EBS/ELB/S3) y $%,.0f USD sin etiqueta Owner", kpis.untaggedSpendUsd()),
+                    String.format(
+                            "%d recursos huérfanos (volúmenes EBS unattached, ELB sin tráfico, S3 sin Lifecycle) y gasto sin tag Owner suman $%,.0f USD de desperdicio.",
+                            zombieRows.size(), zombieWaste),
+                    "Aprovisionamiento manual en cuentas de desarrollo sin políticas Tag Enforcement ni reglas de ciclo de vida S3/EBS tras destruir entornos de prueba.",
+                    "Eliminar volúmenes EBS `available` tras snapshot (`aws ec2 delete-volume`), borrar ELB con 0 requests, activar S3 Intelligent-Tiering y exigir tag `Owner` vía AWS Config.",
+                    round2(zombieWaste),
+                    round2(zombieWaste * 12.0),
+                    35.0,
+                    List.of("Amazon EBS", "ELB & EIP", "Amazon S3", "AWS Billing CUR"),
+                    """
+                    SELECT service, state, owner_tag,
+                           COUNT(*) AS registros,
+                           ROUND(SUM(cost_usd), 2) AS gasto_usd,
+                           ROUND(SUM(estimated_waste_usd), 2) AS desperdicio_usd
+                    FROM cloud_finops_radar_db.vw_cloud_finops_efficiency
+                    WHERE state IN ('unattached', 'unused') OR owner_tag = 'untagged'
+                    GROUP BY service, state, owner_tag
+                    ORDER BY desperdicio_usd DESC;""",
+                    Map.of(
+                            "Recursos zombis/sin tag", String.valueOf(zombieRows.size()),
+                            "Gasto sin etiqueta", String.format("$%,.0f USD", kpis.untaggedSpendUsd()),
+                            "Desperdicio periodo", String.format("$%,.0f USD", zombieWaste),
+                            "Fuentes cruzadas", String.valueOf(state.aggregates.size()))));
+        }
 
-        List<ExecutiveFinding> ordered = new ArrayList<>(List.of(fIdle, fNetBedrock, fZombies));
+        if (ordered.isEmpty()) {
+            return List.of();
+        }
+
         ordered.sort(Comparator.comparingDouble(ExecutiveFinding::financialImpactUsd).reversed());
 
-        List<ExecutiveFinding> ranked = new ArrayList<>(3);
+        List<ExecutiveFinding> ranked = new ArrayList<>(ordered.size());
         for (int i = 0; i < ordered.size(); i++) {
             ExecutiveFinding f = ordered.get(i);
             ranked.add(new ExecutiveFinding(

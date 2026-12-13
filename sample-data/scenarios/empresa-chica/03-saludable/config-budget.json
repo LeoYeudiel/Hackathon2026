@@ -1,0 +1,36 @@
+{
+  "entity": "empresa-chica",
+  "entityLabel": "Empresa Chica (Startup / PyME)",
+  "caseProfile": "03-saludable",
+  "caseLabel": "Saludable — Operación óptima (0 fugas y 0 anomalías)",
+  "onboardingConfig": {
+    "costCenter": "Startup Core • Infraestructura AWS",
+    "amountUsd": 8500,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "S3_OBJECTS",
+      "CLOUDWATCH_LOGS"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "05_s3_objects.csv",
+    "09_cloudwatch_logs.csv"
+  ],
+  "totalRecords": 750,
+  "expectedOutcome": {
+    "totalSpendUsd": 5750.9,
+    "budgetUtilizationPct": 67.66,
+    "expectedBudgetStatus": "Óptimo (< 75%)",
+    "expectedWasteRangePct": "0%",
+    "description": "Gasto estable día a día (0 picos MAD), 100% etiquetado con owner_tag, entornos dev con auto_stop_enabled=true, EBS gp3 activos, S3 Intelligent-Tiering, VPC Endpoints en NAT, CloudWatch Retention-14d, Lambda <1% error y Bedrock en Haiku."
+  }
+}

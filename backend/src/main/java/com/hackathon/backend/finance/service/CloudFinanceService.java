@@ -46,8 +46,6 @@ public class CloudFinanceService {
     @Transactional
     public CloudFinanceSummaryResponse getSummary(String workspaceId) {
         CloudBudgetConfigEntity config = ensureBudgetConfig(workspaceId);
-        ensureInitialSpendItems(workspaceId);
-        ensureInitialAllocations(workspaceId);
 
         List<CloudSpendItemDto> items = spendItemRepository.findByWorkspaceIdOrderByIdDesc(workspaceId)
                 .stream()
@@ -130,7 +128,6 @@ public class CloudFinanceService {
 
     @Transactional
     public CloudSpendItemDto addSpendItem(String workspaceId, CreateCloudSpendRequest req) {
-        ensureInitialSpendItems(workspaceId);
         String today = LocalDate.now().toString();
         double estimatedWaste = Math.round(req.amountUsd() * 0.2);
 
@@ -166,7 +163,6 @@ public class CloudFinanceService {
 
     @Transactional
     public ManualAllocationDto addAllocation(String workspaceId, CreateAllocationRequest req) {
-        ensureInitialAllocations(workspaceId);
         String today = LocalDate.now().toString();
 
         ManualBudgetAllocationEntity entity = new ManualBudgetAllocationEntity(
@@ -192,35 +188,6 @@ public class CloudFinanceService {
         });
     }
 
-    private void ensureInitialSpendItems(String workspaceId) {
-        if (spendItemRepository.existsByWorkspaceId(workspaceId)) {
-            return;
-        }
-        List<CloudSpendItemEntity> seed = List.of(
-                new CloudSpendItemEntity(workspaceId, "Clúster EC2 Compute (m6i.2xlarge Dev/Staging)", "EC2 Compute", "staging", 34800, 14200, "2026-12-01"),
-                new CloudSpendItemEntity(workspaceId, "Amazon RDS PostgreSQL Multi-AZ", "RDS Databases", "prod", 28400, 6100, "2026-12-02"),
-                new CloudSpendItemEntity(workspaceId, "Amazon Bedrock Claude / Tokens Inferencia", "Amazon Bedrock", "prod", 21500, 5900, "2026-12-03"),
-                new CloudSpendItemEntity(workspaceId, "NAT Gateway Cross-AZ Data Processing", "NAT & Network", "prod", 14900, 4800, "2026-12-04"),
-                new CloudSpendItemEntity(workspaceId, "Volúmenes EBS gp3 / gp2 Unattached", "EBS Storage", "dev", 9600, 3400, "2026-12-05"),
-                new CloudSpendItemEntity(workspaceId, "Buckets Amazon S3 Data Lake Standard", "S3 Storage", "shared", 11200, 2100, "2026-12-05"),
-                new CloudSpendItemEntity(workspaceId, "Application Load Balancers & Elastic IPs", "ELB & EIP", "staging", 6400, 1350, "2026-12-06"),
-                new CloudSpendItemEntity(workspaceId, "AWS Lambda ETL & Workers Serverless", "AWS Lambda", "prod", 7800, 950, "2026-12-07"),
-                new CloudSpendItemEntity(workspaceId, "CloudWatch Logs Ingesta Debug", "CloudWatch Logs", "dev", 6900, 2700, "2026-12-08"),
-                new CloudSpendItemEntity(workspaceId, "AWS Enterprise Support & Tax", "Soporte & Otros", "shared", 6700, 0, "2026-12-09"));
-        spendItemRepository.saveAll(seed);
-    }
-
-    private void ensureInitialAllocations(String workspaceId) {
-        if (allocationRepository.existsByWorkspaceId(workspaceId)) {
-            return;
-        }
-        List<ManualBudgetAllocationEntity> seed = List.of(
-                new ManualBudgetAllocationEntity(workspaceId, "Créditos AWS Activate / POC FinOps", 15000, "2026-12-04"),
-                new ManualBudgetAllocationEntity(workspaceId, "Ampliación presupuesto Q4 GenAI Bedrock", 10000, "2026-12-01"),
-                new ManualBudgetAllocationEntity(workspaceId, "Reasignación ahorro Savings Plans EC2", 6500, "2026-11-26"));
-        allocationRepository.saveAll(seed);
-    }
-
     private List<MonthlyBudgetStatDto> buildMonthlyStats(
             CloudBudgetConfigEntity config,
             List<CloudSpendItemDto> items,
@@ -228,9 +195,7 @@ public class CloudFinanceService {
 
         double currentMonthSpend = items.stream().mapToDouble(CloudSpendItemDto::amountUsd).sum();
         double currentMonthWaste = items.stream().mapToDouble(CloudSpendItemDto::wasteUsd).sum();
-        double extraAllocations = Math.max(
-                0.0,
-                allocations.stream().mapToDouble(ManualAllocationDto::amountUsd).sum() - 31_500.0);
+        double extraAllocations = allocations.stream().mapToDouble(ManualAllocationDto::amountUsd).sum();
         double currentBudget = config.getAmountUsd() + extraAllocations;
 
         List<MonthlyBudgetStatDto> stats = new ArrayList<>(12);

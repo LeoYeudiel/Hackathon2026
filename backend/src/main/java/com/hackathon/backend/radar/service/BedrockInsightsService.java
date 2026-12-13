@@ -46,6 +46,9 @@ public class BedrockInsightsService {
     public BedrockGenerationResult synthesizeTopFindings(
             List<ExecutiveFinding> deterministicFindings,
             String statisticalEvidenceSummary) {
+        if (deterministicFindings == null || deterministicFindings.isEmpty()) {
+            return new BedrockGenerationResult(false, List.of());
+        }
         if (!isBedrockEnabled()) {
             return new BedrockGenerationResult(false, deterministicFindings);
         }
@@ -144,14 +147,15 @@ public class BedrockInsightsService {
     }
 
     private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary) {
+        int count = seedFindings.size();
         StringBuilder sb = new StringBuilder();
-        sb.append("""
+        sb.append(String.format("""
                 Eres un Arquitecto Principal FinOps experto en optimizacion de costos en AWS.
                 Recibiste evidencia estadistica consolidada de hasta 10 fuentes cloud en Amazon Athena (AWS CUR, EC2, RDS, EBS, S3, NAT Gateway, ELB/EIP, Lambda, CloudWatch Logs y Amazon Bedrock).
-                Redacta los 3 hallazgos ejecutivos mas criticos en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
+                Redacta los %d hallazgos ejecutivos detectados en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
 
                 Evidencia estadistica FinOps:
-                """).append(summary).append("\n\nHallazgos base detectados:\n");
+                """, count)).append(summary).append("\n\nHallazgos base detectados:\n");
 
         for (ExecutiveFinding f : seedFindings) {
             sb.append(String.format(
@@ -160,9 +164,9 @@ public class BedrockInsightsService {
                     f.deltaPercentage(), f.supportingMetrics()));
         }
 
-        sb.append("""
+        sb.append(String.format("""
 
-                Devuelve UNICAMENTE un arreglo JSON valido (sin texto extra) con exactamente 3 objetos con esta estructura:
+                Devuelve UNICAMENTE un arreglo JSON valido (sin texto extra) con exactamente %d objetos con esta estructura:
                 [
                   {
                     "rank": 1,
@@ -173,7 +177,7 @@ public class BedrockInsightsService {
                     "recommendation": "Accion tecnica concreta de remediacion FinOps (ej. rightsizing, VPC Endpoint, Bedrock routing, Instance Scheduler)"
                   }
                 ]
-                """);
+                """, count));
         return sb.toString();
     }
 
@@ -206,9 +210,10 @@ public class BedrockInsightsService {
         try {
             List<JsonNode> nodes = objectMapper.readValue(jsonSlice, new TypeReference<>() {});
             List<ExecutiveFinding> merged = new ArrayList<>();
-            for (int i = 0; i < Math.min(3, nodes.size()); i++) {
+            int maxItems = Math.min(seedFindings.size(), nodes.size());
+            for (int i = 0; i < maxItems; i++) {
                 JsonNode node = nodes.get(i);
-                ExecutiveFinding seed = i < seedFindings.size() ? seedFindings.get(i) : seedFindings.get(0);
+                ExecutiveFinding seed = seedFindings.get(i);
                 merged.add(new ExecutiveFinding(
                         i + 1,
                         textOr(node, "severity", seed.severity()),

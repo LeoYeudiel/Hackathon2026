@@ -273,6 +273,10 @@
                   +{{ formatUsd(entry.amountUsd) }}
                 </span>
               </li>
+            } @empty {
+              <li class="py-2 text-center text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
+                Aún no hay asignaciones o créditos manuales registrados.
+              </li>
             }
           </ul>
         </div>

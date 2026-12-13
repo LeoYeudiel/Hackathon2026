@@ -1,0 +1,46 @@
+{
+  "entity": "empresa-grande",
+  "entityLabel": "Empresa Grande (Enterprise)",
+  "caseProfile": "01-critico",
+  "caseLabel": "Crítico — Todo está mal (Fugas severas y presupuesto excedido)",
+  "onboardingConfig": {
+    "costCenter": "Corporativo Cloud AWS • FinOps Enterprise",
+    "amountUsd": 180000,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "EBS_STORAGE",
+      "S3_OBJECTS",
+      "VPC_NAT_TRANSFER",
+      "ELB_EIP_NETWORK",
+      "LAMBDA_SERVERLESS",
+      "CLOUDWATCH_LOGS",
+      "BEDROCK_GENAI"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "04_ebs_storage.csv",
+    "05_s3_objects.csv",
+    "06_vpc_nat_transfer.csv",
+    "07_elb_eip_network.csv",
+    "08_lambda_serverless.csv",
+    "09_cloudwatch_logs.csv",
+    "10_bedrock_genai.csv"
+  ],
+  "totalRecords": 3000,
+  "expectedOutcome": {
+    "totalSpendUsd": 302901.1,
+    "budgetUtilizationPct": 168.28,
+    "expectedBudgetStatus": "Crítico (>= 100%)",
+    "expectedWasteRangePct": "45% - 65%",
+    "description": "Presupuesto rebasado (>130%), picos diarios extremos (MAD), instancias dev/staging ociosas 24/7, volúmenes zombis unattached, buckets sin Lifecycle, tráfico masivo NAT/Logs, errores Lambda y consumo elevado de Claude Sonnet con alto gasto untagged."
+  }
+}

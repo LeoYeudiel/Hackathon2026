@@ -1,0 +1,36 @@
+{
+  "entity": "empresa-chica",
+  "entityLabel": "Empresa Chica (Startup / PyME)",
+  "caseProfile": "02-usual",
+  "caseLabel": "Usual — Problemática razonable (Desperdicio moderado FinOps)",
+  "onboardingConfig": {
+    "costCenter": "Startup Core • Infraestructura AWS",
+    "amountUsd": 8500,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "S3_OBJECTS",
+      "CLOUDWATCH_LOGS"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "05_s3_objects.csv",
+    "09_cloudwatch_logs.csv"
+  ],
+  "totalRecords": 750,
+  "expectedOutcome": {
+    "totalSpendUsd": 7613.9,
+    "budgetUtilizationPct": 89.58,
+    "expectedBudgetStatus": "Warning (>= 80%)",
+    "expectedWasteRangePct": "15% - 28%",
+    "description": "Consumo dentro del presupuesto mensual pero disparando alerta temprana (83%–90%). Presenta focos realistas de mejora: algunos recursos dev ociosos, parte de S3/Logs sin políticas automáticas y ~10% sin etiquetas."
+  }
+}

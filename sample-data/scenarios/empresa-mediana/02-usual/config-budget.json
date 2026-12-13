@@ -1,0 +1,40 @@
+{
+  "entity": "empresa-mediana",
+  "entityLabel": "Empresa Mediana (Scale-up)",
+  "caseProfile": "02-usual",
+  "caseLabel": "Usual — Problemática razonable (Desperdicio moderado FinOps)",
+  "onboardingConfig": {
+    "costCenter": "Tecnología & Producto • Scale-up AWS",
+    "amountUsd": 42000,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "EBS_STORAGE",
+      "S3_OBJECTS",
+      "VPC_NAT_TRANSFER",
+      "BEDROCK_GENAI"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "04_ebs_storage.csv",
+    "05_s3_objects.csv",
+    "06_vpc_nat_transfer.csv",
+    "10_bedrock_genai.csv"
+  ],
+  "totalRecords": 1470,
+  "expectedOutcome": {
+    "totalSpendUsd": 38018.61,
+    "budgetUtilizationPct": 90.52,
+    "expectedBudgetStatus": "Warning (>= 80%)",
+    "expectedWasteRangePct": "15% - 28%",
+    "description": "Consumo dentro del presupuesto mensual pero disparando alerta temprana (83%–90%). Presenta focos realistas de mejora: algunos recursos dev ociosos, parte de S3/Logs sin políticas automáticas y ~10% sin etiquetas."
+  }
+}

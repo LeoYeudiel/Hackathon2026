@@ -1,6 +1,5 @@
 package com.hackathon.backend.finance.controller;
 
-import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -42,7 +41,8 @@ class FinanceControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.budgetConfig.amountUsd").value(165000.0))
                 .andExpect(jsonPath("$.budgetConfig.onboardingCompleted").value(false))
-                .andExpect(jsonPath("$.spendItems", hasSize(greaterThanOrEqualTo(10))))
+                .andExpect(jsonPath("$.spendItems", hasSize(0)))
+                .andExpect(jsonPath("$.allocations", hasSize(0)))
                 .andExpect(jsonPath("$.monthlyStats", hasSize(12)));
 
         mockMvc.perform(put("/api/finance/budget-config")

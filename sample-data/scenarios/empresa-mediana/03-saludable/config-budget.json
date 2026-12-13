@@ -1,0 +1,40 @@
+{
+  "entity": "empresa-mediana",
+  "entityLabel": "Empresa Mediana (Scale-up)",
+  "caseProfile": "03-saludable",
+  "caseLabel": "Saludable — Operación óptima (0 fugas y 0 anomalías)",
+  "onboardingConfig": {
+    "costCenter": "Tecnología & Producto • Scale-up AWS",
+    "amountUsd": 42000,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "EBS_STORAGE",
+      "S3_OBJECTS",
+      "VPC_NAT_TRANSFER",
+      "BEDROCK_GENAI"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "04_ebs_storage.csv",
+    "05_s3_objects.csv",
+    "06_vpc_nat_transfer.csv",
+    "10_bedrock_genai.csv"
+  ],
+  "totalRecords": 1470,
+  "expectedOutcome": {
+    "totalSpendUsd": 28504,
+    "budgetUtilizationPct": 67.87,
+    "expectedBudgetStatus": "Óptimo (< 75%)",
+    "expectedWasteRangePct": "0%",
+    "description": "Gasto estable día a día (0 picos MAD), 100% etiquetado con owner_tag, entornos dev con auto_stop_enabled=true, EBS gp3 activos, S3 Intelligent-Tiering, VPC Endpoints en NAT, CloudWatch Retention-14d, Lambda <1% error y Bedrock en Haiku."
+  }
+}

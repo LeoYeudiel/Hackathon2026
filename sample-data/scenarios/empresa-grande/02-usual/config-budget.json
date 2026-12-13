@@ -1,0 +1,46 @@
+{
+  "entity": "empresa-grande",
+  "entityLabel": "Empresa Grande (Enterprise)",
+  "caseProfile": "02-usual",
+  "caseLabel": "Usual — Problemática razonable (Desperdicio moderado FinOps)",
+  "onboardingConfig": {
+    "costCenter": "Corporativo Cloud AWS • FinOps Enterprise",
+    "amountUsd": 180000,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "EBS_STORAGE",
+      "S3_OBJECTS",
+      "VPC_NAT_TRANSFER",
+      "ELB_EIP_NETWORK",
+      "LAMBDA_SERVERLESS",
+      "CLOUDWATCH_LOGS",
+      "BEDROCK_GENAI"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "04_ebs_storage.csv",
+    "05_s3_objects.csv",
+    "06_vpc_nat_transfer.csv",
+    "07_elb_eip_network.csv",
+    "08_lambda_serverless.csv",
+    "09_cloudwatch_logs.csv",
+    "10_bedrock_genai.csv"
+  ],
+  "totalRecords": 3000,
+  "expectedOutcome": {
+    "totalSpendUsd": 162498.7,
+    "budgetUtilizationPct": 90.28,
+    "expectedBudgetStatus": "Warning (>= 80%)",
+    "expectedWasteRangePct": "15% - 28%",
+    "description": "Consumo dentro del presupuesto mensual pero disparando alerta temprana (83%–90%). Presenta focos realistas de mejora: algunos recursos dev ociosos, parte de S3/Logs sin políticas automáticas y ~10% sin etiquetas."
+  }
+}

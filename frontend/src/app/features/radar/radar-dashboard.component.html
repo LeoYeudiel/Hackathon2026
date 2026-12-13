@@ -56,6 +56,13 @@
           Configurar budget y servicios
         </a>
 
+        <a
+          routerLink="/app/glossary"
+          class="glass-inset px-3 py-2.5 text-xs font-semibold text-[#163a2e] hover:border-emerald-500/50 dark:text-[#cce5da]"
+        >
+          Glosario de fugas
+        </a>
+
         <button
           type="button"
           (click)="toggleUploadGrid()"
@@ -229,51 +236,61 @@
       </div>
     </section>
 
-    <!-- Barra de progreso de remediación conectada con Presupuesto Cloud -->
-    <section class="glass-card-mint lg:col-span-12 flex flex-wrap items-center justify-between gap-4 p-4">
-      <div class="min-w-0 flex-1 space-y-1.5">
-        <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-[#06241b] dark:text-white">
-          <span>Plan de Remediación FinOps:</span>
-          <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-800 dark:text-emerald-200">
-            {{ radarService.resolvedFindingsCount() }}/{{ result.topFindings.length }} resueltos ({{ remediationProgressPct() }}%)
+    <!-- Plan de remediación y Top Hallazgos solo cuando hay anomalías reales -->
+    @if (result.topFindings.length > 0) {
+      <!-- Barra de progreso de remediación conectada con Presupuesto Cloud -->
+      <section class="glass-card-mint lg:col-span-12 flex flex-wrap items-center justify-between gap-4 p-4">
+        <div class="min-w-0 flex-1 space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-[#06241b] dark:text-white">
+            <span>Plan de Remediación FinOps:</span>
+            <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-800 dark:text-emerald-200">
+              {{ radarService.resolvedFindingsCount() }}/{{ result.topFindings.length }} resueltos ({{ remediationProgressPct() }}%)
+            </span>
+            <span class="text-emerald-700 dark:text-emerald-300">
+              Ahorro recuperado: {{ formatUsd(radarService.resolvedSavingsUsd()) }}/mes
+            </span>
+          </div>
+          <div class="h-2 w-full max-w-xl overflow-hidden rounded-full bg-white/60 dark:bg-white/10">
+            <div
+              class="h-full rounded-full bg-emerald-600 transition-all duration-300"
+              [style.width.%]="remediationProgressPct()"
+            ></div>
+          </div>
+        </div>
+
+        <a
+          routerLink="/app/finance"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
+        >
+          <span>Ver impacto en Presupuesto Cloud &rarr;</span>
+        </a>
+      </section>
+
+      <!-- Hallazgos Ejecutivos FinOps Detectados -->
+      <section class="glass-card lg:col-span-12 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+              {{
+                result.topFindings.length === 1
+                  ? '1 Hallazgo Ejecutivo FinOps Detectado'
+                  : 'Top ' + result.topFindings.length + ' Hallazgos Ejecutivos FinOps'
+              }}
+            </h2>
+            <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+              Motor activo: {{ result.executionEngine }} • ID {{ result.analysisId }}
+            </p>
+          </div>
+          <span class="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+            {{ result.usedBedrock ? 'Redactado por Amazon Bedrock' : 'Síntesis FinOps Automática' }}
           </span>
-          <span class="text-emerald-700 dark:text-emerald-300">
-            Ahorro recuperado: {{ formatUsd(radarService.resolvedSavingsUsd()) }}/mes
-          </span>
         </div>
-        <div class="h-2 w-full max-w-xl overflow-hidden rounded-full bg-white/60 dark:bg-white/10">
-          <div
-            class="h-full rounded-full bg-emerald-600 transition-all duration-300"
-            [style.width.%]="remediationProgressPct()"
-          ></div>
-        </div>
-      </div>
 
-      <a
-        routerLink="/app/finance"
-        class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
-      >
-        <span>Ver impacto en Presupuesto Cloud &rarr;</span>
-      </a>
-    </section>
-
-    <!-- Top 3 Hallazgos Ejecutivos FinOps -->
-    <section class="glass-card lg:col-span-12 p-4 sm:p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-            Top 3 Hallazgos Ejecutivos FinOps
-          </h2>
-          <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-            Motor activo: {{ result.executionEngine }} • ID {{ result.analysisId }}
-          </p>
-        </div>
-        <span class="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-          {{ result.usedBedrock ? 'Redactado por Amazon Bedrock' : 'Síntesis FinOps Automática' }}
-        </span>
-      </div>
-
-      <div class="grid grid-cols-1 gap-3.5 xl:grid-cols-3">
+        <div
+          class="grid grid-cols-1 gap-3.5"
+          [class.xl:grid-cols-2]="result.topFindings.length === 2"
+          [class.xl:grid-cols-3]="result.topFindings.length >= 3"
+        >
         @for (finding of result.topFindings; track finding.rank) {
           @let currentStatus = radarService.getFindingStatus(finding.rank);
           @let cliCommand = buildRemediationCli(finding);
@@ -393,6 +410,33 @@
         }
       </div>
     </section>
+    } @else {
+      <section class="glass-card-mint lg:col-span-12 flex flex-wrap items-center justify-between gap-4 p-4">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-[#06241b] dark:text-white">
+              Operación Cloud Óptima • Sin anomalías ni fugas detectadas
+            </p>
+            <p class="text-xs text-[#2b5243] dark:text-[#a8cfc0]">
+              Tus recursos operan dentro de la línea base FinOps (ID {{ result.analysisId }}). No se requiere plan de remediación.
+            </p>
+          </div>
+        </div>
+
+        <a
+          routerLink="/app/finance"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
+        >
+          <span>Ver resumen en Presupuesto Cloud &rarr;</span>
+        </a>
+      </section>
+    }
 
     <!-- 3 Gráficas FinOps -->
     <section class="glass-card p-4 sm:p-5 lg:col-span-6 flex flex-col justify-between">
@@ -424,7 +468,7 @@
     </section>
 
     <!-- Gráfica 3: Desglose de fugas por categoría (wasteByCategory) -->
-    @if (result.charts.wasteByCategory.length > 0) {
+    @if (result.kpis.estimatedWasteUsd > 0 && result.charts.wasteByCategory.length > 0) {
       <section class="glass-card lg:col-span-12 p-4 sm:p-5">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -574,7 +618,10 @@
                 <td class="whitespace-nowrap px-3 py-2.5 font-semibold text-[#06241b] dark:text-white">
                   {{ formatUsd(row.totalCostUsd) }}
                 </td>
-                <td class="whitespace-nowrap px-3 py-2.5 font-bold text-rose-700 dark:text-rose-300">
+                <td
+                  class="whitespace-nowrap px-3 py-2.5 font-bold"
+                  [class]="row.estimatedWasteUsd > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'"
+                >
                   {{ formatUsd(row.estimatedWasteUsd) }}
                 </td>
                 <td class="whitespace-nowrap px-3 py-2.5 text-[#2b5243] dark:text-[#cce5da]">

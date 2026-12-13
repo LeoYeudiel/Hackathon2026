@@ -1,0 +1,36 @@
+{
+  "entity": "empresa-chica",
+  "entityLabel": "Empresa Chica (Startup / PyME)",
+  "caseProfile": "01-critico",
+  "caseLabel": "Crítico — Todo está mal (Fugas severas y presupuesto excedido)",
+  "onboardingConfig": {
+    "costCenter": "Startup Core • Infraestructura AWS",
+    "amountUsd": 8500,
+    "frequency": "Mensual",
+    "nextResetDay": 1,
+    "warningThresholdPct": 80,
+    "criticalThresholdPct": 100,
+    "selectedSources": [
+      "CLOUD_BILLING_CUR",
+      "EC2_COMPUTE",
+      "RDS_DATABASES",
+      "S3_OBJECTS",
+      "CLOUDWATCH_LOGS"
+    ]
+  },
+  "files": [
+    "01_aws_billing_cur.csv",
+    "02_ec2_compute.csv",
+    "03_rds_databases.csv",
+    "05_s3_objects.csv",
+    "09_cloudwatch_logs.csv"
+  ],
+  "totalRecords": 750,
+  "expectedOutcome": {
+    "totalSpendUsd": 14341.75,
+    "budgetUtilizationPct": 168.73,
+    "expectedBudgetStatus": "Crítico (>= 100%)",
+    "expectedWasteRangePct": "45% - 65%",
+    "description": "Presupuesto rebasado (>130%), picos diarios extremos (MAD), instancias dev/staging ociosas 24/7, volúmenes zombis unattached, buckets sin Lifecycle, tráfico masivo NAT/Logs, errores Lambda y consumo elevado de Claude Sonnet con alto gasto untagged."
+  }
+}
