@@ -43,7 +43,7 @@ class FinanceControllerIntegrationTest {
                 .andExpect(jsonPath("$.budgetConfig.onboardingCompleted").value(false))
                 .andExpect(jsonPath("$.spendItems", hasSize(0)))
                 .andExpect(jsonPath("$.allocations", hasSize(0)))
-                .andExpect(jsonPath("$.monthlyStats", hasSize(12)));
+                .andExpect(jsonPath("$.monthlyStats", hasSize(1)));
 
         mockMvc.perform(put("/api/finance/budget-config")
                         .with(userJwt)

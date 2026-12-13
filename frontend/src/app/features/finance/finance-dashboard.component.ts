@@ -64,7 +64,6 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
   private budgetChart: Chart<'line'> | null = null;
   private comparisonChart: Chart<'bar'> | null = null;
 
-  readonly selectedRange = signal<6 | 12>(12);
   readonly selectedCategory = signal<'Todas' | CloudServiceCategory>('Todas');
   readonly showSpendForm = signal(false);
   readonly budgetMode = signal<'manual' | 'scheduled'>('manual');
@@ -85,12 +84,6 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
 
   readonly environments: CloudEnvironment[] = ['prod', 'staging', 'dev', 'shared'];
   readonly frequencies: BudgetAllocationFrequency[] = ['Mensual', 'Trimestral', 'Anual'];
-
-  readonly visibleStats = computed(() => {
-    const all = this.financeService.monthlyStats();
-    const range = this.selectedRange();
-    return all.slice(-range);
-  });
 
   readonly filteredSpendItems = computed(() => {
     const category = this.selectedCategory();
@@ -141,13 +134,16 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     effect(() => {
       const budgetEl = this.budgetCanvas()?.nativeElement;
       const comparisonEl = this.comparisonCanvas()?.nativeElement;
-      const stats = this.visibleStats();
+      const evolution = this.financeService.dailyBudgetEvolution();
       const allStats = this.financeService.monthlyStats();
       const dark = this.themeService.isDark();
       const palette = this.themeService.accentPalette();
 
-      if (budgetEl) {
-        this.renderBudgetLineChart(budgetEl, stats, dark, palette);
+      if (budgetEl && evolution.length >= 2) {
+        this.renderBudgetLineChart(budgetEl, evolution, dark, palette);
+      } else {
+        this.budgetChart?.destroy();
+        this.budgetChart = null;
       }
       if (comparisonEl) {
         this.renderComparisonBarChart(comparisonEl, allStats, dark, palette);
@@ -177,10 +173,6 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.budgetChart?.destroy();
     this.comparisonChart?.destroy();
-  }
-
-  setRange(range: 6 | 12): void {
-    this.selectedRange.set(range);
   }
 
   onCategoryFilterChange(event: Event): void {
@@ -295,7 +287,7 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
 
   private renderBudgetLineChart(
     canvas: HTMLCanvasElement,
-    stats: ReturnType<typeof this.visibleStats>,
+    points: ReturnType<typeof this.financeService.dailyBudgetEvolution>,
     dark: boolean,
     palette: AccentChartPalette,
   ): void {
@@ -307,40 +299,40 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     this.budgetChart = new Chart(canvas, {
       type: 'line',
       data: {
-        labels: stats.map((s) => s.month),
+        labels: points.map((p) => p.date.slice(5)),
         datasets: [
           {
             label: 'Presupuesto asignado (USD)',
-            data: stats.map((s) => s.budgetAllocatedUsd),
+            data: points.map((p) => p.budgetUsd),
             borderColor: palette.primaryHex,
             backgroundColor: dark ? palette.fillDark : palette.fillLight,
             pointBackgroundColor: palette.primaryDarkHex,
             pointBorderColor: dark ? '#0b1f18' : '#ffffff',
             pointBorderWidth: 2,
-            pointRadius: 3.5,
+            pointRadius: 2.5,
             borderWidth: 2.5,
             fill: true,
-            tension: 0.3,
+            tension: 0.2,
           },
           {
-            label: 'Gasto Cloud real (USD)',
-            data: stats.map((s) => s.cloudSpendUsd),
+            label: 'Gasto acumulado real (USD)',
+            data: points.map((p) => p.cumulativeSpendUsd),
             borderColor: '#f43f5e',
             backgroundColor: 'transparent',
             pointBackgroundColor: '#e11d48',
-            pointRadius: 3.5,
+            pointRadius: 2.5,
             borderWidth: 2.5,
-            tension: 0.3,
+            tension: 0.25,
           },
           {
             label: 'Proyección Forecast (USD)',
-            data: stats.map((s) => s.forecastSpendUsd),
+            data: points.map((p) => p.forecastUsd),
             borderColor: '#f59e0b',
             backgroundColor: 'transparent',
             borderDash: [6, 4],
-            pointRadius: 2.5,
+            pointRadius: 2,
             borderWidth: 2,
-            tension: 0.3,
+            tension: 0.25,
           },
         ],
       },

@@ -1,25 +1,9 @@
 <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
   <!-- Bloque título -->
   <div class="glass-card p-4 lg:col-span-8 flex flex-col justify-center">
-    <div class="flex flex-wrap items-center gap-2">
-      <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
-        Gestión de Usuarios
-      </h1>
-      <span
-        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-        [class]="
-          usersService.isSyncedWithBackend()
-            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
-            : 'border-white/60 bg-white/50 text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]'
-        "
-      >
-        <span
-          class="h-1.5 w-1.5 rounded-full"
-          [class]="usersService.isSyncedWithBackend() ? 'bg-emerald-500' : 'bg-amber-500'"
-        ></span>
-        {{ usersService.isSyncedWithBackend() ? 'Sincronizado con Backend (BD)' : 'Directorio Local' }}
-      </span>
-    </div>
+    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
+      Gestión de Usuarios
+    </h1>
     <p class="mt-0.5 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
       Crea, edita, habilita, deshabilita, elimina y exporta el directorio de usuarios en Excel.
     </p>

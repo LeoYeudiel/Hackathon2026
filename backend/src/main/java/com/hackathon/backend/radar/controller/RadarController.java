@@ -135,8 +135,12 @@ public class RadarController {
 
     @GetMapping("/analysis/{analysisId}/findings/status")
     @Operation(summary = "Obtener estados de remediación de hallazgos desde BD")
-    public Map<Integer, String> getFindingStatuses(@PathVariable String analysisId) {
-        return persistenceService.getFindingStatuses(analysisId);
+    public Map<Integer, String> getFindingStatuses(
+            @PathVariable String analysisId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
+        return persistenceService.getFindingStatuses(
+                resolveWorkspaceId(jwt, workspaceHeader), analysisId);
     }
 
     @PatchMapping("/analysis/{analysisId}/findings/{rank}/status")

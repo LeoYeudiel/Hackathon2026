@@ -146,4 +146,48 @@ class RadarControllerIntegrationTest {
                 .andExpect(jsonPath("$.kpis.totalRecordsAnalyzed").value(90))
                 .andExpect(jsonPath("$.topFindings.length()", greaterThan(0)));
     }
+
+    @Test
+    void shouldIsolateRadarAnalysesAndFindingStatusesBetweenUsers() throws Exception {
+        var userA = jwt().jwt(j -> j.subject("sub-radar-isolation-a"));
+        var userB = jwt().jwt(j -> j.subject("sub-radar-isolation-b"));
+
+        String analysisJsonA = mockMvc.perform(post("/api/radar/demo/load")
+                        .with(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sources": ["CLOUD_BILLING_CUR", "EC2_COMPUTE"]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String analysisIdA = objectMapper.readTree(analysisJsonA).get("analysisId").asText();
+
+        mockMvc.perform(patch("/api/radar/analysis/" + analysisIdA + "/findings/1/status")
+                        .with(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"RESUELTO\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.1").value("RESUELTO"));
+
+        mockMvc.perform(get("/api/radar/analysis/latest").with(userB))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/radar/analyses").with(userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(get("/api/radar/analysis/" + analysisIdA + "/findings/status").with(userB))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(patch("/api/radar/analysis/" + analysisIdA + "/findings/1/status")
+                        .with(userB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"EN_PROGRESO\"}"))
+                .andExpect(status().isNotFound());
+    }
 }

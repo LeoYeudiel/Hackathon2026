@@ -135,6 +135,30 @@ class RadarCorrelationServiceTest {
                             .as("%s/%s topFindings", entity, caseId)
                             .isNotEmpty()
                             .allSatisfy(f -> assertThat(f.financialImpactUsd()).isGreaterThan(0.0));
+
+                    if ("freelancer".equals(entity)) {
+                        // Solo tiene CUR, EC2, S3 y Lambda: no debe mencionar servicios no seleccionados
+                        assertThat(res.topFindings()).allSatisfy(f -> {
+                            String joined = String.join(" ",
+                                    f.title(), f.executiveSummary(), f.rootCause(),
+                                    f.recommendation(), f.evidenceSql(),
+                                    String.join(" ", f.sourcesCrossed())).toLowerCase();
+                            assertThat(joined)
+                                    .doesNotContainPattern("\\b(rds|ebs|elb|cloudwatch|bedrock)\\b")
+                                    .doesNotContain("nat gateway");
+                        });
+                    } else if ("empresa-chica".equals(entity)) {
+                        // Solo tiene CUR, EC2, RDS, S3 y CloudWatch: no debe mencionar servicios no seleccionados
+                        assertThat(res.topFindings()).allSatisfy(f -> {
+                            String joined = String.join(" ",
+                                    f.title(), f.executiveSummary(), f.rootCause(),
+                                    f.recommendation(), f.evidenceSql(),
+                                    String.join(" ", f.sourcesCrossed())).toLowerCase();
+                            assertThat(joined)
+                                    .doesNotContainPattern("\\b(lambda|ebs|elb|bedrock)\\b")
+                                    .doesNotContain("nat gateway");
+                        });
+                    }
                 } else if ("02-usual".equals(caseId)) {
                     assertThat(res.kpis().anomaliesDetectedCount())
                             .as("%s/%s anomalies", entity, caseId)

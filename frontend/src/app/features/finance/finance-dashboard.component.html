@@ -1,42 +1,7 @@
 <div class="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-  <!-- Bloque encabezado + estado Radar + selector de rango -->
+  <!-- Bloque encabezado + acciones rápidas -->
   <div class="glass-card lg:col-span-12 flex flex-wrap items-center justify-between gap-3 p-4">
     <div class="space-y-1">
-      <div class="flex flex-wrap items-center gap-2">
-        <span
-          class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-          [class]="
-            financeService.isSyncedWithRadar()
-              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
-              : 'border-white/60 bg-white/50 text-[#2b5243] dark:border-white/15 dark:bg-white/10 dark:text-[#b2d4c6]'
-          "
-        >
-          <span
-            class="h-1.5 w-1.5 rounded-full"
-            [class]="financeService.isSyncedWithRadar() ? 'bg-emerald-500' : 'bg-amber-500'"
-          ></span>
-          {{
-            financeService.isSyncedWithRadar()
-              ? 'Sincronizado con Radar FinOps AWS'
-              : 'Modo Base Cloud (ejecuta el Radar para datos en vivo)'
-          }}
-        </span>
-
-        <a
-          routerLink="/app/radar"
-          class="text-[11px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
-        >
-          Ir al Radar de Fugas &rarr;
-        </a>
-
-        <a
-          routerLink="/app/onboarding"
-          class="text-[11px] font-semibold text-[#2b5243] hover:underline dark:text-[#9ec5b6]"
-        >
-          Editar servicios AWS ({{ financeService.selectedSources().length }})
-        </a>
-      </div>
-
       <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
         Presupuesto Cloud AWS &amp; Forecast FinOps
       </h1>
@@ -45,31 +10,19 @@
       </p>
     </div>
 
-    <div class="glass-inset inline-flex p-1">
-      <button
-        type="button"
-        (click)="setRange(6)"
-        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
-        [class]="
-          selectedRange() === 6
-            ? 'bg-emerald-600 text-white shadow-sm'
-            : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
-        "
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        routerLink="/app/onboarding"
+        class="glass-inset px-3 py-2 text-xs font-semibold text-[#163a2e] hover:border-emerald-500/50 dark:text-[#cce5da]"
       >
-        6 meses
-      </button>
-      <button
-        type="button"
-        (click)="setRange(12)"
-        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
-        [class]="
-          selectedRange() === 12
-            ? 'bg-emerald-600 text-white shadow-sm'
-            : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#9ec5b6] dark:hover:text-white'
-        "
+        Editar servicios AWS ({{ financeService.selectedSources().length }})
+      </a>
+      <a
+        routerLink="/app/radar"
+        class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
       >
-        12 meses
-      </button>
+        Ir al Radar de Fugas &rarr;
+      </a>
     </div>
   </div>
 
@@ -153,23 +106,35 @@
 
   <!-- Contenedor 1: Gráfica de línea (Presupuesto vs Gasto vs Forecast) -->
   <section class="glass-card p-4 sm:p-5 lg:col-span-8 flex flex-col justify-between">
-    <div class="mb-3 flex items-center justify-between gap-2">
-      <div>
-        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Presupuesto Asignado vs Gasto Cloud &amp; Forecast
-        </h2>
-        <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Evolución de presupuesto AWS, gasto ejecutado y proyección ({{ selectedRange() }} meses)
-        </p>
-      </div>
-      <span class="rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-900 backdrop-blur-sm dark:text-emerald-300">
-        USD / Mes
-      </span>
+    <div class="mb-3">
+      <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+        Presupuesto Asignado vs Gasto Cloud &amp; Forecast
+      </h2>
+      <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+        Evolución acumulada del gasto real frente al presupuesto asignado
+      </p>
     </div>
 
-    <div class="relative h-72 w-full">
-      <canvas #budgetChartCanvas></canvas>
-    </div>
+    @if (financeService.dailyBudgetEvolution().length >= 2) {
+      <div class="relative h-72 w-full">
+        <canvas #budgetChartCanvas></canvas>
+      </div>
+    } @else {
+      <div class="glass-inset flex h-72 flex-col items-center justify-center gap-3 px-6 text-center">
+        <p class="text-sm font-semibold text-[#06241b] dark:text-white">
+          Aún no hay serie diaria de consumo analizada
+        </p>
+        <p class="max-w-md text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+          Sube los archivos CSV de tus servicios AWS y ejecuta el análisis en el Radar de Fugas para visualizar la curva real del periodo.
+        </p>
+        <a
+          routerLink="/app/radar"
+          class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
+        >
+          Ir al Radar de Fugas
+        </a>
+      </div>
+    }
   </section>
 
   <!-- Contenedor 2: Configurar Presupuesto Cloud & Umbrales -->
@@ -521,20 +486,15 @@
     </ul>
   </section>
 
-  <!-- Contenedor 4: Comparativa Mensual (Presupuesto vs Gasto vs Fuga) -->
+  <!-- Contenedor 4: Comparativa del periodo (Presupuesto vs Gasto vs Fuga) -->
   <section class="glass-card p-4 sm:p-5 lg:col-span-7">
-    <div class="mb-3 flex items-center justify-between gap-2">
-      <div>
-        <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Comparativa Mensual: Presupuesto vs Gasto vs Fuga
-        </h2>
-        <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Desempeño FinOps de los últimos 12 meses y desviación por desperdicio operativo
-        </p>
-      </div>
-      <span class="rounded-lg border border-teal-400/30 bg-teal-500/15 px-2.5 py-1 text-xs font-semibold text-teal-900 backdrop-blur-sm dark:text-teal-300">
-        12 meses
-      </span>
+    <div class="mb-3">
+      <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
+        Comparativa del Periodo: Presupuesto vs Gasto vs Fuga
+      </h2>
+      <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
+        Resumen del periodo actual y desviación por desperdicio operativo
+      </p>
     </div>
 
     <div class="relative h-60 w-full">

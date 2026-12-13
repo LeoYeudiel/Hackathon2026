@@ -271,6 +271,9 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
       next: (status) => {
         if (status.hasLatestAnalysis) {
           this.radarService.fetchLatestAnalysis().subscribe({ error: () => undefined });
+        } else {
+          this.radarService.analysis.set(null);
+          this.radarService.findingStatuses.set({});
         }
       },
       error: () => {
@@ -340,39 +343,11 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  loadDemo(): void {
-    const activeTypes = this.activeSourceCards().map((c) => c.type);
-    const filter = activeTypes.length < this.sourceCards.length ? activeTypes : undefined;
-    this.radarService.loadDemoAndAnalyze(filter).subscribe({
-      error: () => {
-        this.radarService.errorMessage.set(
-          'No se pudo ejecutar la demo FinOps en el backend. Verifica que Spring Boot esté activo en el puerto 8081.',
-        );
-      },
-    });
-  }
-
   runAnalysis(): void {
     this.radarService.analyze().subscribe({
       error: (err) => {
         const detail = err?.error?.detail || 'No se pudo completar el análisis FinOps.';
         this.radarService.errorMessage.set(detail);
-      },
-    });
-  }
-
-  downloadSample(type: DataSourceType, fileName: string): void {
-    this.radarService.downloadSampleFile(type).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = fileName;
-        anchor.click();
-        URL.revokeObjectURL(url);
-      },
-      error: () => {
-        this.radarService.errorMessage.set('No se pudo descargar el archivo de ejemplo.');
       },
     });
   }
@@ -405,10 +380,16 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     if (context.includes('cloudwatch') || context.includes('log')) {
       return 'aws logs put-retention-policy --log-group-name <LOG_GROUP> --retention-in-days 14';
     }
+    if (context.includes('elb') || context.includes('eip') || context.includes('balanceador')) {
+      return 'aws ec2 describe-addresses --query "Addresses[?AssociationId==null].[PublicIp,AllocationId]" && aws elbv2 describe-load-balancers --query "LoadBalancers[*].LoadBalancerArn"';
+    }
     if (context.includes('rds')) {
       return 'aws rds stop-db-instance --db-instance-identifier <DB_DEV_ID>';
     }
-    return 'aws ec2 stop-instances --instance-ids <IDLE_EC2_IDS> && aws resourcegroupstaggingapi get-resources --tag-filters Key=Owner';
+    if (context.includes('ec2')) {
+      return 'aws ec2 stop-instances --instance-ids <IDLE_EC2_IDS>';
+    }
+    return 'aws resourcegroupstaggingapi get-resources --tag-filters Key=Owner';
   }
 
   copyText(key: string, text: string): void {

@@ -1,6 +1,7 @@
 package com.hackathon.backend.radar.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hackathon.backend.exception.ResourceNotFoundException;
 import com.hackathon.backend.radar.dto.ExecutiveFinding;
 import com.hackathon.backend.radar.dto.RadarAnalysisHistoryItem;
 import com.hackathon.backend.radar.dto.RadarAnalysisResponse;
@@ -62,7 +63,8 @@ public class RadarPersistenceService {
 
             for (ExecutiveFinding finding : response.topFindings()) {
                 if (findingStatusRepository
-                        .findByAnalysisIdAndFindingRank(response.analysisId(), finding.rank())
+                        .findByAnalysisIdAndWorkspaceIdAndFindingRank(
+                                response.analysisId(), workspaceId, finding.rank())
                         .isEmpty()) {
                     findingStatusRepository.save(new RadarFindingStatusEntity(
                             response.analysisId(),
@@ -114,9 +116,14 @@ public class RadarPersistenceService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Integer, String> getFindingStatuses(String analysisId) {
+    public Map<Integer, String> getFindingStatuses(String workspaceId, String analysisId) {
+        if (!analysisRepository.existsByAnalysisIdAndWorkspaceId(analysisId, workspaceId)) {
+            throw new ResourceNotFoundException(
+                    "Análisis FinOps no encontrado para el usuario actual: " + analysisId);
+        }
         Map<Integer, String> result = new LinkedHashMap<>();
-        for (RadarFindingStatusEntity item : findingStatusRepository.findByAnalysisId(analysisId)) {
+        for (RadarFindingStatusEntity item :
+                findingStatusRepository.findByAnalysisIdAndWorkspaceId(analysisId, workspaceId)) {
             result.put(item.getFindingRank(), item.getStatus());
         }
         return result;
@@ -128,8 +135,12 @@ public class RadarPersistenceService {
             String analysisId,
             int rank,
             String status) {
+        if (!analysisRepository.existsByAnalysisIdAndWorkspaceId(analysisId, workspaceId)) {
+            throw new ResourceNotFoundException(
+                    "Análisis FinOps no encontrado para el usuario actual: " + analysisId);
+        }
         RadarFindingStatusEntity entity = findingStatusRepository
-                .findByAnalysisIdAndFindingRank(analysisId, rank)
+                .findByAnalysisIdAndWorkspaceIdAndFindingRank(analysisId, workspaceId, rank)
                 .orElseGet(() -> new RadarFindingStatusEntity(analysisId, workspaceId, rank, status));
         entity.setStatus(status);
         findingStatusRepository.save(entity);
@@ -140,7 +151,7 @@ public class RadarPersistenceService {
                 "Análisis " + analysisId + " actualizado a estado " + status,
                 "Radar FinOps");
 
-        return getFindingStatuses(analysisId);
+        return getFindingStatuses(workspaceId, analysisId);
     }
 
     private String truncate(String value, int maxLen) {

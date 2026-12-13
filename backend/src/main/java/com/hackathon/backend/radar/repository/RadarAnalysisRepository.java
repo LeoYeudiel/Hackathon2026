@@ -12,4 +12,6 @@ public interface RadarAnalysisRepository extends JpaRepository<RadarAnalysisEnti
     List<RadarAnalysisEntity> findTop10ByWorkspaceIdOrderByAnalyzedAtDesc(String workspaceId);
 
     boolean existsByWorkspaceId(String workspaceId);
+
+    boolean existsByAnalysisIdAndWorkspaceId(String analysisId, String workspaceId);
 }

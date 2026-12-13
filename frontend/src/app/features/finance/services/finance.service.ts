@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { AuthSessionStore } from '../../../core/services/auth-session.store';
 import { DataSourceType } from '../../radar/models/radar.model';
 import { RadarService } from '../../radar/services/radar.service';
 import {
@@ -50,7 +51,9 @@ const DEFAULT_SCHEDULED_BUDGET: ScheduledBudgetConfig = {
 export class FinanceService {
   private readonly http = inject(HttpClient);
   private readonly radarService = inject(RadarService);
+  private readonly sessionStore = inject(AuthSessionStore);
   private readonly baseUrl = `${environment.apiUrl}/finance`;
+  private lastSessionUserId: string | null = this.sessionStore.currentUser()?.id ?? null;
 
   private readonly baseMonthlyStatsSignal = signal<MonthlyCloudBudgetStat[]>([]);
   private readonly manualSpendItemsSignal = signal<CloudSpendItem[]>([]);
@@ -61,6 +64,25 @@ export class FinanceService {
   readonly manualAllocations = this.manualAllocationsSignal.asReadonly();
   readonly isLoading = signal(false);
   readonly summaryLoaded = signal(false);
+
+  constructor() {
+    effect(() => {
+      const activeUserId = this.sessionStore.currentUser()?.id ?? null;
+      if (activeUserId !== this.lastSessionUserId) {
+        this.lastSessionUserId = activeUserId;
+        this.resetState();
+      }
+    });
+  }
+
+  resetState(): void {
+    this.baseMonthlyStatsSignal.set([]);
+    this.manualSpendItemsSignal.set([]);
+    this.scheduledBudgetSignal.set(DEFAULT_SCHEDULED_BUDGET);
+    this.manualAllocationsSignal.set([]);
+    this.summaryLoaded.set(false);
+    this.isLoading.set(false);
+  }
   readonly onboardingCompleted = computed(() =>
     Boolean(this.scheduledBudgetSignal().onboardingCompleted),
   );
@@ -72,6 +94,33 @@ export class FinanceService {
   readonly isSyncedWithRadar = computed(() => this.radarService.analysis() !== null);
 
   readonly recoveredSavingsUsd = computed(() => this.radarService.resolvedSavingsUsd());
+
+  readonly dailyBudgetEvolution = computed(() => {
+    const analysis = this.radarService.analysis();
+    const trend = analysis?.charts.dailySpendTrend ?? [];
+    if (trend.length === 0) {
+      return [];
+    }
+
+    const allocated = this.currentMonthBudgetAllocated();
+    const totalRaw = trend.reduce((sum, pt) => sum + pt.actualCostUsd, 0);
+    const resolved = this.radarService.resolvedSavingsUsd();
+    const savingsFactor = totalRaw > 0 ? Math.max(0, (totalRaw - resolved) / totalRaw) : 1;
+
+    let cumulativeSpend = 0;
+    const totalDays = trend.length;
+    const avgDaily = (totalRaw * savingsFactor) / totalDays;
+
+    return trend.map((pt, idx) => {
+      cumulativeSpend += pt.actualCostUsd * savingsFactor;
+      return {
+        date: pt.date,
+        budgetUsd: Math.round(allocated),
+        cumulativeSpendUsd: Math.round(cumulativeSpend),
+        forecastUsd: Math.round(avgDaily * (idx + 1) * 1.04),
+      };
+    });
+  });
 
   readonly monthlyStats = computed<MonthlyCloudBudgetStat[]>(() => {
     const base = this.baseMonthlyStatsSignal();

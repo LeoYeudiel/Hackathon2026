@@ -148,14 +148,23 @@ public class BedrockInsightsService {
 
     private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary) {
         int count = seedFindings.size();
+        String detectedServices = seedFindings.stream()
+                .flatMap(f -> f.sourcesCrossed() != null ? f.sourcesCrossed().stream() : java.util.stream.Stream.empty())
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(", "));
+        if (detectedServices.isBlank()) {
+            detectedServices = "servicios AWS analizados";
+        }
+
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("""
                 Eres un Arquitecto Principal FinOps experto en optimizacion de costos en AWS.
-                Recibiste evidencia estadistica consolidada de hasta 10 fuentes cloud en Amazon Athena (AWS CUR, EC2, RDS, EBS, S3, NAT Gateway, ELB/EIP, Lambda, CloudWatch Logs y Amazon Bedrock).
+                Recibiste evidencia estadistica consolidada unicamente de estos servicios: %s.
                 Redacta los %d hallazgos ejecutivos detectados en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
+                IMPORTANTE: Usa UNICAMENTE los servicios mencionados en los hallazgos base; NO menciones ni recomiendes acciones para servicios AWS que el usuario no tenga seleccionados o que no aparezcan en la evidencia.
 
                 Evidencia estadistica FinOps:
-                """, count)).append(summary).append("\n\nHallazgos base detectados:\n");
+                """, detectedServices, count)).append(summary).append("\n\nHallazgos base detectados:\n");
 
         for (ExecutiveFinding f : seedFindings) {
             sb.append(String.format(

@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { finalize, Observable, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { AuthSessionStore } from '../../../core/services/auth-session.store';
 import {
   DataSourceType,
   FindingRemediationStatus,
@@ -13,7 +14,9 @@ import {
 @Injectable({ providedIn: 'root' })
 export class RadarService {
   private readonly http = inject(HttpClient);
+  private readonly sessionStore = inject(AuthSessionStore);
   private readonly baseUrl = `${environment.apiUrl}/radar`;
+  private lastSessionUserId: string | null = this.sessionStore.currentUser()?.id ?? null;
 
   readonly status = signal<RadarStatusResponse | null>(null);
   readonly analysis = signal<RadarAnalysisResponse | null>(null);
@@ -21,6 +24,25 @@ export class RadarService {
   readonly uploadingSource = signal<DataSourceType | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly findingStatuses = signal<Record<number, FindingRemediationStatus>>({});
+
+  constructor() {
+    effect(() => {
+      const activeUserId = this.sessionStore.currentUser()?.id ?? null;
+      if (activeUserId !== this.lastSessionUserId) {
+        this.lastSessionUserId = activeUserId;
+        this.resetState();
+      }
+    });
+  }
+
+  resetState(): void {
+    this.status.set(null);
+    this.analysis.set(null);
+    this.isAnalyzing.set(false);
+    this.uploadingSource.set(null);
+    this.errorMessage.set(null);
+    this.findingStatuses.set({});
+  }
 
   readonly resolvedFindingsCount = computed(() => {
     const findings = this.analysis()?.topFindings ?? [];
@@ -68,7 +90,24 @@ export class RadarService {
     return this.http
       .post<SourceUploadSummary>(`${this.baseUrl}/sources/${sourceType}`, formData)
       .pipe(
-        tap(() => {
+        tap((uploadedSummary) => {
+          this.status.update((current) => {
+            if (!current) {
+              return current;
+            }
+            const exists = current.sources.some((s) => s.sourceType === uploadedSummary.sourceType);
+            const nextSources = exists
+              ? current.sources.map((s) =>
+                  s.sourceType === uploadedSummary.sourceType ? uploadedSummary : s,
+                )
+              : [...current.sources, uploadedSummary];
+            const loadedCount = nextSources.filter((s) => s.recordCount > 0).length;
+            return {
+              ...current,
+              sources: nextSources,
+              readyToAnalyze: loadedCount >= 2,
+            };
+          });
           this.fetchStatus().subscribe({ error: () => undefined });
         }),
         finalize(() => this.uploadingSource.set(null)),

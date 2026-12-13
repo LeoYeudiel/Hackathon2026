@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal } from '@angular/core';
 import { catchError, finalize, map, Observable, of, tap } from 'rxjs';
 import * as XLSX from 'xlsx';
 import { environment } from '../../../../environments/environment';
+import { AuthSessionStore } from '../../../core/services/auth-session.store';
 import { ManagedUser, UserPayload, UserRole } from '../models/user.model';
 
 interface BackendUserResponse {
@@ -20,13 +21,33 @@ interface BackendUserResponse {
 @Injectable({ providedIn: 'root' })
 export class UsersService {
   private readonly http = inject(HttpClient);
+  private readonly sessionStore = inject(AuthSessionStore);
   private readonly usersSignal = signal<ManagedUser[]>([]);
+  private lastSessionUserId: string | null = this.sessionStore.currentUser()?.id ?? null;
 
   readonly users = this.usersSignal.asReadonly();
   readonly isLoading = signal(false);
   readonly isSaving = signal(false);
   readonly isSyncedWithBackend = signal(false);
   readonly syncNotice = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      const activeUserId = this.sessionStore.currentUser()?.id ?? null;
+      if (activeUserId !== this.lastSessionUserId) {
+        this.lastSessionUserId = activeUserId;
+        this.resetState();
+      }
+    });
+  }
+
+  resetState(): void {
+    this.usersSignal.set([]);
+    this.isLoading.set(false);
+    this.isSaving.set(false);
+    this.isSyncedWithBackend.set(false);
+    this.syncNotice.set(null);
+  }
 
   loadUsersFromBackend(): Observable<ManagedUser[]> {
     this.isLoading.set(true);

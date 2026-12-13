@@ -17,7 +17,6 @@ import com.hackathon.backend.finance.repository.ManualBudgetAllocationRepository
 import com.hackathon.backend.radar.model.DataSourceType;
 import com.hackathon.backend.service.UserActivityService;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -188,6 +187,10 @@ public class CloudFinanceService {
         });
     }
 
+    private static final String[] MONTH_LABELS = {
+        "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"
+    };
+
     private List<MonthlyBudgetStatDto> buildMonthlyStats(
             CloudBudgetConfigEntity config,
             List<CloudSpendItemDto> items,
@@ -197,26 +200,14 @@ public class CloudFinanceService {
         double currentMonthWaste = items.stream().mapToDouble(CloudSpendItemDto::wasteUsd).sum();
         double extraAllocations = allocations.stream().mapToDouble(ManualAllocationDto::amountUsd).sum();
         double currentBudget = config.getAmountUsd() + extraAllocations;
+        String currentMonthLabel = MONTH_LABELS[LocalDate.now().getMonthValue() - 1];
 
-        List<MonthlyBudgetStatDto> stats = new ArrayList<>(12);
-        stats.add(new MonthlyBudgetStatDto("Ene", 145000, 112400, 116000, 18500, 32600));
-        stats.add(new MonthlyBudgetStatDto("Feb", 145000, 118900, 121000, 21200, 26100));
-        stats.add(new MonthlyBudgetStatDto("Mar", 150000, 126400, 129000, 24800, 23600));
-        stats.add(new MonthlyBudgetStatDto("Abr", 150000, 123500, 126500, 22100, 26500));
-        stats.add(new MonthlyBudgetStatDto("May", 155000, 134200, 138000, 27900, 20800));
-        stats.add(new MonthlyBudgetStatDto("Jun", 155000, 139800, 144000, 31400, 15200));
-        stats.add(new MonthlyBudgetStatDto("Jul", 160000, 146500, 151000, 34200, 13500));
-        stats.add(new MonthlyBudgetStatDto("Ago", 160000, 141300, 145000, 29600, 18700));
-        stats.add(new MonthlyBudgetStatDto("Sep", 160000, 149800, 155000, 36500, 10200));
-        stats.add(new MonthlyBudgetStatDto("Oct", 165000, 154200, 161000, 38900, 10800));
-        stats.add(new MonthlyBudgetStatDto("Nov", 165000, 158400, 166000, 42100, 6600));
-        stats.add(new MonthlyBudgetStatDto(
-                "Dic",
+        return List.of(new MonthlyBudgetStatDto(
+                currentMonthLabel,
                 Math.round(currentBudget),
                 Math.round(currentMonthSpend),
                 Math.round(currentMonthSpend * 1.07),
                 Math.round(currentMonthWaste),
                 Math.round(currentBudget - currentMonthSpend)));
-        return stats;
     }
 }

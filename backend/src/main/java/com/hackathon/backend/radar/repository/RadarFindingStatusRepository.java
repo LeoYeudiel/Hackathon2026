@@ -9,5 +9,10 @@ public interface RadarFindingStatusRepository extends JpaRepository<RadarFinding
 
     List<RadarFindingStatusEntity> findByAnalysisId(String analysisId);
 
+    List<RadarFindingStatusEntity> findByAnalysisIdAndWorkspaceId(String analysisId, String workspaceId);
+
     Optional<RadarFindingStatusEntity> findByAnalysisIdAndFindingRank(String analysisId, int findingRank);
+
+    Optional<RadarFindingStatusEntity> findByAnalysisIdAndWorkspaceIdAndFindingRank(
+            String analysisId, String workspaceId, int findingRank);
 }

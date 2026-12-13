@@ -80,14 +80,64 @@ describe('RadarDashboardComponent', () => {
     expect(compiled.textContent).toContain('10. Amazon Bedrock');
   });
 
-  it('should load 1M demo, render wasteByCategory breakdown, and persist finding remediation', () => {
-    component.loadDemo();
+  it('should upload CSV sources immediately updating status, run analysis, and persist finding remediation', () => {
+    const csvFile = new File(['record_id,date,cost_usd\n'], '01_aws_billing_cur.csv', { type: 'text/csv' });
+    component.uploadFile('CLOUD_BILLING_CUR', csvFile);
 
-    const demoReq = httpMock.expectOne(`${environment.apiUrl}/radar/demo/load`);
-    demoReq.flush({
+    const uploadReq = httpMock.expectOne(`${environment.apiUrl}/radar/sources/CLOUD_BILLING_CUR`);
+    expect(uploadReq.request.method).toBe('POST');
+    uploadReq.flush({
+      sourceType: 'CLOUD_BILLING_CUR',
+      displayName: '1. Facturación AWS CUR',
+      serviceName: 'AWS Billing CUR',
+      fileName: '01_aws_billing_cur.csv',
+      s3Key: 'local://cur.csv',
+      storedInS3: false,
+      recordCount: 150,
+      statusMessage: 'Cargado',
+      uploadedAt: '2026-12-12T17:00:00Z',
+    });
+
+    const refreshStatusReq = httpMock.expectOne(`${environment.apiUrl}/radar/status`);
+    refreshStatusReq.flush({
+      awsStatus: {
+        s3IngestionEnabled: false,
+        s3Bucket: 'hackathon-aws-media-bucket',
+        athenaEnabled: false,
+        athenaDatabase: 'cloud_finops_radar_db',
+        bedrockEnabled: false,
+        bedrockModelId: 'us.anthropic.claude-3-5-haiku-20241022-v1:0',
+        activeEngineLabel: 'Motor Streaming FinOps Local',
+      },
+      sources: [
+        {
+          sourceType: 'CLOUD_BILLING_CUR',
+          displayName: '1. Facturación AWS CUR',
+          serviceName: 'AWS Billing CUR',
+          fileName: '01_aws_billing_cur.csv',
+          s3Key: 'local://cur.csv',
+          storedInS3: false,
+          recordCount: 150,
+          statusMessage: 'Cargado',
+          uploadedAt: '2026-12-12T17:00:00Z',
+        },
+      ],
+      readyToAnalyze: false,
+      hasLatestAnalysis: false,
+    });
+
+    fixture.detectChanges();
+    expect(component.loadedSourcesCount()).toBe(1);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Cargado');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('150 reg.');
+
+    component.runAnalysis();
+
+    const analyzeReq = httpMock.expectOne(`${environment.apiUrl}/radar/analyze`);
+    analyzeReq.flush({
       analysisId: 'FIN-TEST01',
       analyzedAt: '2026-12-12T17:00:00Z',
-      executionEngine: 'Streaming Local • Motor FinOps Multi-Fuente • Síntesis FinOps Automática',
+      executionEngine: 'Streaming Local',
       usedAthena: false,
       usedBedrock: false,
       awsStatus: {
@@ -147,7 +197,7 @@ describe('RadarDashboardComponent', () => {
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Top 3 Hallazgos Ejecutivos FinOps');
+    expect(compiled.textContent).toContain('1 Hallazgo Ejecutivo FinOps Detectado');
     expect(compiled.textContent).toContain('1,000,000 registros procesados');
     expect(compiled.textContent).toContain('EC2 y RDS No-Prod operando 24/7');
     expect(compiled.textContent).toContain('Distribución de Desperdicio por Categoría FinOps');
