@@ -25,6 +25,9 @@ import {
   Tooltip,
 } from 'chart.js';
 import { AccentChartPalette, ThemeService } from '../../core/services/theme.service';
+import { CurrencyService } from '../../core/services/currency.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import {
   BudgetAllocationFrequency,
   CloudEnvironment,
@@ -48,12 +51,14 @@ Chart.register(
 @Component({
   selector: 'app-finance-dashboard',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, TranslatePipe],
   templateUrl: './finance-dashboard.component.html',
 })
 export class FinanceDashboardComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   readonly financeService = inject(FinanceService);
+  readonly currencyService = inject(CurrencyService);
+  readonly i18n = inject(I18nService);
   private readonly themeService = inject(ThemeService);
 
   private readonly budgetCanvas =
@@ -138,6 +143,9 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
       const allStats = this.financeService.monthlyStats();
       const dark = this.themeService.isDark();
       const palette = this.themeService.accentPalette();
+      this.currencyService.currency();
+      this.currencyService.rates();
+      this.i18n.lang();
 
       if (budgetEl && evolution.length >= 2) {
         this.renderBudgetLineChart(budgetEl, evolution, dark, palette);
@@ -151,11 +159,13 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     });
     effect(() => {
       const cfg = this.financeService.scheduledBudget();
+      this.currencyService.currency();
+      this.currencyService.rates();
       this.scheduledBudgetForm.patchValue(
         {
           enabled: cfg.enabled,
           costCenter: cfg.costCenter,
-          amountUsd: cfg.amountUsd,
+          amountUsd: Math.round(this.currencyService.convertFromUsd(cfg.amountUsd)),
           frequency: cfg.frequency,
           nextResetDay: cfg.nextResetDay,
           warningThresholdPct: cfg.warningThresholdPct,
@@ -190,8 +200,9 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
       return;
     }
     const { name, category, environment, amountUsd } = this.spendForm.getRawValue();
+    const convertedUsd = Math.max(1, Math.round(this.currencyService.convertToUsd(Number(amountUsd))));
     this.financeService
-      .addCloudSpend(name, category, environment, Number(amountUsd))
+      .addCloudSpend(name, category, environment, convertedUsd)
       .subscribe({
         next: () => {
           this.spendForm.reset({
@@ -216,11 +227,14 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
       return;
     }
     const { source, amountUsd } = this.manualAllocationForm.getRawValue();
-    this.financeService.addManualAllocation(source, Number(amountUsd)).subscribe({
+    const convertedUsd = Math.max(1, Math.round(this.currencyService.convertToUsd(Number(amountUsd))));
+    this.financeService.addManualAllocation(source, convertedUsd).subscribe({
       next: () => {
         this.manualAllocationForm.reset({ source: '', amountUsd: 0 });
         this.budgetFeedback.set(
-          `Se sumaron ${this.formatUsd(Number(amountUsd))} de "${source.trim()}" al presupuesto Cloud en BD.`,
+          this.i18n.lang() === 'en'
+            ? `Added ${this.formatUsd(convertedUsd)} from "${source.trim()}" to Cloud budget.`
+            : `Se sumaron ${this.formatUsd(convertedUsd)} de "${source.trim()}" al presupuesto Cloud en BD.`,
         );
       },
     });
@@ -235,12 +249,13 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     const raw = this.scheduledBudgetForm.getRawValue();
     const warning = Number(raw.warningThresholdPct);
     const critical = Math.max(warning + 5, Number(raw.criticalThresholdPct));
+    const convertedUsd = Math.max(1, Math.round(this.currencyService.convertToUsd(Number(raw.amountUsd))));
 
     this.financeService
       .saveScheduledBudget({
         enabled: raw.enabled,
         costCenter: raw.costCenter.trim(),
-        amountUsd: Number(raw.amountUsd),
+        amountUsd: convertedUsd,
         frequency: raw.frequency,
         nextResetDay: Number(raw.nextResetDay),
         warningThresholdPct: warning,
@@ -252,19 +267,19 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
         next: () => {
           this.budgetFeedback.set(
             raw.enabled
-              ? `Presupuesto Cloud (${raw.frequency}) guardado en BD en ${this.formatUsd(Number(raw.amountUsd))} con alertas al ${warning}% / ${critical}%.`
-              : 'Asignación automática de presupuesto pausada en BD.',
+              ? (this.i18n.lang() === 'en'
+                  ? `Cloud Budget (${raw.frequency}) saved at ${this.formatUsd(convertedUsd)} with alerts at ${warning}% / ${critical}%.`
+                  : `Presupuesto Cloud (${raw.frequency}) guardado en BD en ${this.formatUsd(convertedUsd)} con alertas al ${warning}% / ${critical}%.`)
+              : (this.i18n.lang() === 'en'
+                  ? 'Automatic budget tracking paused.'
+                  : 'Asignación automática de presupuesto pausada en BD.'),
           );
         },
       });
   }
 
   formatUsd(value: number): string {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 0,
-    }).format(value);
+    return this.currencyService.formatFromUsd(value);
   }
 
   categoryBadgeClass(category: CloudServiceCategory): string {
@@ -295,6 +310,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
 
     const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
+    const code = this.currencyService.currency();
+    const en = this.i18n.lang() === 'en';
 
     this.budgetChart = new Chart(canvas, {
       type: 'line',
@@ -302,8 +319,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
         labels: points.map((p) => p.date.slice(5)),
         datasets: [
           {
-            label: 'Presupuesto asignado (USD)',
-            data: points.map((p) => p.budgetUsd),
+            label: `${en ? 'Allocated budget' : 'Presupuesto asignado'} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.budgetUsd)),
             borderColor: palette.primaryHex,
             backgroundColor: dark ? palette.fillDark : palette.fillLight,
             pointBackgroundColor: palette.primaryDarkHex,
@@ -315,8 +332,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
             tension: 0.2,
           },
           {
-            label: 'Gasto acumulado real (USD)',
-            data: points.map((p) => p.cumulativeSpendUsd),
+            label: `${en ? 'Actual cumulative spend' : 'Gasto acumulado real'} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.cumulativeSpendUsd)),
             borderColor: '#f43f5e',
             backgroundColor: 'transparent',
             pointBackgroundColor: '#e11d48',
@@ -325,8 +342,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
             tension: 0.25,
           },
           {
-            label: 'Proyección Forecast (USD)',
-            data: points.map((p) => p.forecastUsd),
+            label: `${en ? 'Forecast projection' : 'Proyección Forecast'} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.forecastUsd)),
             borderColor: '#f59e0b',
             backgroundColor: 'transparent',
             borderDash: [6, 4],
@@ -343,7 +360,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
           legend: { labels: { color: textColor } },
           tooltip: {
             callbacks: {
-              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatUsd(Number(ctx.parsed.y))}`,
+              label: (ctx) =>
+                ` ${ctx.dataset.label}: ${this.currencyService.formatConverted(Number(ctx.parsed.y))}`,
             },
           },
         },
@@ -356,7 +374,7 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (val) => this.formatUsd(Number(val)),
+              callback: (val) => this.currencyService.formatConverted(Number(val)),
             },
           },
         },
@@ -374,6 +392,7 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
 
     const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
+    const en = this.i18n.lang() === 'en';
 
     this.comparisonChart = new Chart(canvas, {
       type: 'bar',
@@ -381,20 +400,20 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
         labels: stats.map((s) => s.month),
         datasets: [
           {
-            label: 'Presupuesto',
-            data: stats.map((s) => s.budgetAllocatedUsd),
+            label: en ? 'Budget' : 'Presupuesto',
+            data: stats.map((s) => this.currencyService.convertFromUsd(s.budgetAllocatedUsd)),
             backgroundColor: dark ? palette.barDark : palette.barLight,
             borderRadius: 6,
           },
           {
-            label: 'Gasto Cloud',
-            data: stats.map((s) => s.cloudSpendUsd),
+            label: en ? 'Cloud Spend' : 'Gasto Cloud',
+            data: stats.map((s) => this.currencyService.convertFromUsd(s.cloudSpendUsd)),
             backgroundColor: dark ? 'rgba(56, 189, 248, 0.72)' : 'rgba(2, 132, 199, 0.75)',
             borderRadius: 6,
           },
           {
-            label: 'Fuga detectada',
-            data: stats.map((s) => s.detectedWasteUsd),
+            label: en ? 'Detected Waste' : 'Fuga detectada',
+            data: stats.map((s) => this.currencyService.convertFromUsd(s.detectedWasteUsd)),
             backgroundColor: dark ? 'rgba(244, 63, 94, 0.85)' : 'rgba(225, 29, 72, 0.82)',
             borderRadius: 6,
           },
@@ -407,7 +426,8 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
           legend: { labels: { color: textColor } },
           tooltip: {
             callbacks: {
-              label: (ctx) => ` ${ctx.dataset.label}: ${this.formatUsd(Number(ctx.parsed.y))}`,
+              label: (ctx) =>
+                ` ${ctx.dataset.label}: ${this.currencyService.formatConverted(Number(ctx.parsed.y))}`,
             },
           },
         },
@@ -420,7 +440,7 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (val) => this.formatUsd(Number(val)),
+              callback: (val) => this.currencyService.formatConverted(Number(val)),
             },
           },
         },

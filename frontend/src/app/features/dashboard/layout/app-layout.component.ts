@@ -1,13 +1,23 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
-import { ThemeToggleComponent } from '../../../shared/components/theme-toggle/theme-toggle.component';
 import { AccentPickerComponent } from '../../../shared/components/accent-picker/accent-picker.component';
+import { LocaleCurrencyControlsComponent } from '../../../shared/components/locale-currency-controls/locale-currency-controls.component';
+import { ThemeToggleComponent } from '../../../shared/components/theme-toggle/theme-toggle.component';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-dashboard-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ThemeToggleComponent, AccentPickerComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    ThemeToggleComponent,
+    AccentPickerComponent,
+    LocaleCurrencyControlsComponent,
+    TranslatePipe,
+  ],
   templateUrl: './app-layout.component.html',
 })
 export class AppLayoutComponent {

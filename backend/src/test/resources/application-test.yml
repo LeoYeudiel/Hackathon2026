@@ -25,3 +25,5 @@ app:
       presigned-url-expiration-minutes: 10
     radar:
       use-compact-sample-data: true
+  fx:
+    fetch-live: false

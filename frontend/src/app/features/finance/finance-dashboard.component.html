@@ -3,11 +3,16 @@
   <div class="glass-card lg:col-span-12 flex flex-wrap items-center justify-between gap-3 p-4">
     <div class="space-y-1">
       <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
-        Presupuesto Cloud AWS &amp; Forecast FinOps
+        {{ 'finance.title' | t }}
       </h1>
       <p class="text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-        Unifica tu presupuesto cloud mensual en USD, controla el consumo por servicio AWS, configura umbrales de alerta y mide el ahorro recuperado.
+        {{ 'finance.subtitle' | t }}
       </p>
+      @if (currencyService.currency() !== 'USD') {
+        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+          {{ 'controls.csvBaseNote' | t }} {{ currencyService.currency() }} ({{ currencyService.rateBadgeText() }})
+        </p>
+      }
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -15,13 +20,13 @@
         routerLink="/app/onboarding"
         class="glass-inset px-3 py-2 text-xs font-semibold text-[#163a2e] hover:border-emerald-500/50 dark:text-[#cce5da]"
       >
-        Editar servicios AWS ({{ financeService.selectedSources().length }})
+        {{ 'finance.editServices' | t }} ({{ financeService.selectedSources().length }})
       </a>
       <a
         routerLink="/app/radar"
         class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
       >
-        Ir al Radar de Fugas &rarr;
+        {{ 'common.goToRadar' | t }} &rarr;
       </a>
     </div>
   </div>
@@ -43,17 +48,17 @@
           routerLink="/app/radar"
           class="rounded-lg border border-current/25 bg-white/40 px-3 py-1 text-xs font-bold hover:bg-white/70 dark:bg-white/10"
         >
-          Ver hallazgos para ahorrar &rarr;
+          {{ 'finance.viewFindings' | t }} &rarr;
         </a>
       </div>
     }
   }
 
-  <!-- Fila de 4 bloques KPI FinOps en USD -->
+  <!-- Fila de 4 bloques KPI FinOps -->
   <div class="lg:col-span-12 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
     <div class="glass-card-forest p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/85">
-        Presupuesto Cloud Disponible
+        {{ 'finance.kpiAvailable' | t }}
       </p>
       <p
         class="mt-1.5 text-2xl sm:text-3xl font-bold"
@@ -61,12 +66,12 @@
       >
         {{ formatUsd(financeService.currentBudget()) }}
       </p>
-      <p class="mt-0.5 text-xs text-emerald-100/80">Margen restante del ciclo</p>
+      <p class="mt-0.5 text-xs text-emerald-100/80">{{ 'finance.kpiMargin' | t }}</p>
     </div>
 
     <div class="glass-card-primary p-4 space-y-1.5">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">
-        Presupuesto Mensual ({{ financeService.budgetConsumptionPct() }}% uso)
+        {{ 'finance.kpiMonthly' | t }} ({{ financeService.budgetConsumptionPct() }}% {{ 'finance.kpiUsed' | t }})
       </p>
       <p class="text-2xl sm:text-3xl font-bold text-white">
         {{ formatUsd(financeService.currentMonthBudgetAllocated()) }}
@@ -81,25 +86,25 @@
 
     <div class="glass-card-mint p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-        Gasto Cloud del Periodo
+        {{ 'finance.kpiPeriodSpend' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-[#06241b] dark:text-white">
         {{ formatUsd(financeService.currentMonthSpend()) }}
       </p>
       <p class="mt-0.5 text-xs text-[#2b5243] dark:text-[#a8cfc0]">
-        {{ financeService.cloudSpendItems().length }} servicios/partidas activas
+        {{ financeService.cloudSpendItems().length }} {{ 'finance.kpiActiveItems' | t }}
       </p>
     </div>
 
     <div class="glass-card-teal p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-        Fuga Pendiente / Recuperado
+        {{ 'finance.kpiWasteTitle' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-300">
         {{ formatUsd(financeService.currentMonthWaste()) }}
       </p>
       <p class="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-        Recuperado: +{{ formatUsd(financeService.recoveredSavingsUsd()) }}/mes
+        {{ 'finance.kpiRecovered' | t }} +{{ formatUsd(financeService.recoveredSavingsUsd()) }}{{ 'radar.kpiPerMonth' | t }}
       </p>
     </div>
   </div>
@@ -108,10 +113,10 @@
   <section class="glass-card p-4 sm:p-5 lg:col-span-8 flex flex-col justify-between">
     <div class="mb-3">
       <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-        Presupuesto Asignado vs Gasto Cloud &amp; Forecast
+        {{ 'finance.chartLineTitle' | t }}
       </h2>
       <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-        Evolución acumulada del gasto real frente al presupuesto asignado
+        {{ 'finance.chartLineDesc' | t }}
       </p>
     </div>
 
@@ -122,16 +127,16 @@
     } @else {
       <div class="glass-inset flex h-72 flex-col items-center justify-center gap-3 px-6 text-center">
         <p class="text-sm font-semibold text-[#06241b] dark:text-white">
-          Aún no hay serie diaria de consumo analizada
+          {{ 'finance.emptyDailyTitle' | t }}
         </p>
         <p class="max-w-md text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Sube los archivos CSV de tus servicios AWS y ejecuta el análisis en el Radar de Fugas para visualizar la curva real del periodo.
+          {{ 'finance.emptyDailyDesc' | t }}
         </p>
         <a
           routerLink="/app/radar"
           class="rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-600"
         >
-          Ir al Radar de Fugas
+          {{ 'common.goToRadar' | t }}
         </a>
       </div>
     }
@@ -142,10 +147,10 @@
     <div>
       <div class="space-y-0.5">
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Configurar Presupuesto Cloud
+          {{ 'finance.configTitle' | t }}
         </h2>
         <p class="text-xs text-[#345032] dark:text-[#aecba9]">
-          Créditos AWS manuales o presupuesto con alertas 80%/100%.
+          {{ 'finance.configDesc' | t }}
         </p>
       </div>
 
@@ -161,7 +166,7 @@
               : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
           "
         >
-          Crédito / Ajuste
+          {{ 'finance.modeManual' | t }}
         </button>
         <button
           type="button"
@@ -173,7 +178,7 @@
               : 'text-[#2b5243] hover:text-[#06241b] dark:text-[#aecba9] dark:hover:text-white'
           "
         >
-          Umbrales &amp; Ciclo
+          {{ 'finance.modeScheduled' | t }}
         </button>
       </div>
 
@@ -190,20 +195,20 @@
         <form [formGroup]="manualAllocationForm" (ngSubmit)="submitManualAllocation()" novalidate class="mt-3 space-y-3">
           <div class="space-y-1">
             <label for="manual-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Concepto o créditos AWS
+              {{ 'finance.manualConcept' | t }}
             </label>
             <input
               id="manual-source"
               type="text"
               formControlName="source"
-              placeholder="Ej. Créditos AWS Bedrock Q4"
+              [placeholder]="'finance.manualPlaceholder' | t"
               class="glass-input block w-full px-3 py-2 text-sm"
             />
           </div>
 
           <div class="space-y-1">
             <label for="manual-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Monto (USD)
+              {{ 'finance.amountLabel' | t }} ({{ currencyService.currency() }})
             </label>
             <input
               id="manual-amount"
@@ -219,13 +224,13 @@
             type="submit"
             class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
           >
-            Sumar al presupuesto Cloud
+            {{ 'finance.addToBudget' | t }}
           </button>
         </form>
 
         <div class="mt-4 border-t border-white/50 pt-3 dark:border-white/10">
           <p class="text-[11px] font-semibold uppercase tracking-wider text-[#345032] dark:text-[#aecba9]">
-            Últimas asignaciones / créditos
+            {{ 'finance.recentAllocations' | t }}
           </p>
           <ul class="mt-2 space-y-1.5">
             @for (entry of financeService.manualAllocations().slice(0, 3); track entry.id) {
@@ -240,7 +245,7 @@
               </li>
             } @empty {
               <li class="py-2 text-center text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
-                Aún no hay asignaciones o créditos manuales registrados.
+                {{ 'finance.emptyAllocations' | t }}
               </li>
             }
           </ul>
@@ -249,7 +254,7 @@
         <form [formGroup]="scheduledBudgetForm" (ngSubmit)="submitScheduledBudget()" novalidate class="mt-3 space-y-2.5">
           <div class="glass-inset flex items-center justify-between px-3 py-2">
             <label for="scheduled-enabled" class="text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Presupuesto AWS Budgets activo
+              {{ 'finance.scheduledEnabled' | t }}
             </label>
             <input
               id="scheduled-enabled"
@@ -261,7 +266,7 @@
 
           <div class="space-y-1">
             <label for="scheduled-source" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Centro de costos / Cuenta AWS
+              {{ 'finance.costCenterLabel' | t }}
             </label>
             <input
               id="scheduled-source"
@@ -274,7 +279,7 @@
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
               <label for="scheduled-amount" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Tope (USD)
+                {{ 'finance.capLabel' | t }} ({{ currencyService.currency() }})
               </label>
               <input
                 id="scheduled-amount"
@@ -287,7 +292,7 @@
 
             <div class="space-y-1">
               <label for="scheduled-frequency" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Ciclo
+                {{ 'finance.cycleLabel' | t }}
               </label>
               <select
                 id="scheduled-frequency"
@@ -295,7 +300,7 @@
                 class="glass-input block w-full px-3 py-1.5 text-sm"
               >
                 @for (freq of frequencies; track freq) {
-                  <option [value]="freq">{{ freq }}</option>
+                  <option [value]="freq">{{ ('freq.' + freq) | t }}</option>
                 }
               </select>
             </div>
@@ -304,7 +309,7 @@
           <div class="grid grid-cols-2 gap-2.5">
             <div class="space-y-1">
               <label for="scheduled-warning" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Alerta (% uso)
+                {{ 'finance.warnPctLabel' | t }}
               </label>
               <input
                 id="scheduled-warning"
@@ -318,7 +323,7 @@
 
             <div class="space-y-1">
               <label for="scheduled-critical" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Crítico (% uso)
+                {{ 'finance.critPctLabel' | t }}
               </label>
               <input
                 id="scheduled-critical"
@@ -335,7 +340,7 @@
             type="submit"
             class="w-full rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600"
           >
-            Guardar presupuesto y umbrales
+            {{ 'finance.saveThresholds' | t }}
           </button>
         </form>
       }
@@ -347,10 +352,10 @@
     <div class="flex flex-col gap-2.5 border-b border-white/50 pb-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-          Gasto por Servicio AWS
+          {{ 'finance.spendTitle' | t }}
         </h2>
         <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-          Servicio, entorno y fuga estimada en USD
+          {{ 'finance.spendDesc' | t }} ({{ currencyService.currency() }})
         </p>
       </div>
 
@@ -358,10 +363,9 @@
         <select
           [value]="selectedCategory()"
           (change)="onCategoryFilterChange($event)"
-          aria-label="Filtrar gastos por servicio AWS"
           class="glass-input px-2.5 py-1.5 text-xs font-medium"
         >
-          <option value="Todas">Todos los servicios</option>
+          <option value="Todas">{{ 'finance.allServices' | t }}</option>
           @for (cat of categories; track cat) {
             <option [value]="cat">{{ cat }}</option>
           }
@@ -372,7 +376,7 @@
           (click)="toggleSpendForm()"
           class="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
         >
-          <span>{{ showSpendForm() ? 'Cerrar' : '+ Gasto Cloud' }}</span>
+          <span>{{ showSpendForm() ? ('common.cancel' | t) : ('finance.newSpend' | t) }}</span>
         </button>
       </div>
     </div>
@@ -389,7 +393,7 @@
           <input
             type="text"
             formControlName="name"
-            placeholder="Recurso o servicio AWS"
+            [placeholder]="'finance.spendNamePlaceholder' | t"
             class="glass-input block w-full px-2.5 py-1.5 text-xs"
           />
         </div>
@@ -418,7 +422,7 @@
             type="number"
             min="1"
             formControlName="amountUsd"
-            placeholder="USD"
+            [placeholder]="currencyService.currency()"
             class="glass-input block w-full px-2 py-1.5 text-xs"
           />
           <button
@@ -453,7 +457,7 @@
             <p class="mt-0.5 text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
               {{ item.origin }} • {{ item.date }}
               @if (item.wasteUsd > 0) {
-                • Fuga est.: {{ formatUsd(item.wasteUsd) }}
+                • {{ 'finance.estWastePrefix' | t }} {{ formatUsd(item.wasteUsd) }}
               }
             </p>
           </div>
@@ -466,7 +470,7 @@
               <button
                 type="button"
                 (click)="removeSpend(item.id)"
-                aria-label="Eliminar gasto cloud"
+                [attr.aria-label]="'finance.deleteSpendAria' | t"
                 class="rounded-lg p-1 text-[#4e7364] hover:bg-rose-500/15 hover:text-rose-700 dark:text-[#8ab5a4] dark:hover:text-rose-300"
               >
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -480,7 +484,7 @@
         </li>
       } @empty {
         <li class="py-8 text-center text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-          No hay partidas registradas para este servicio AWS.
+          {{ 'finance.emptySpend' | t }}
         </li>
       }
     </ul>
@@ -490,10 +494,10 @@
   <section class="glass-card p-4 sm:p-5 lg:col-span-7">
     <div class="mb-3">
       <h2 class="text-base sm:text-lg font-bold text-[#06241b] dark:text-white">
-        Comparativa del Periodo: Presupuesto vs Gasto vs Fuga
+        {{ 'finance.compTitle' | t }}
       </h2>
       <p class="text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-        Resumen del periodo actual y desviación por desperdicio operativo
+        {{ 'finance.compDesc' | t }}
       </p>
     </div>
 
@@ -505,11 +509,11 @@
       <table class="w-full min-w-[540px] text-left text-xs">
         <thead class="sticky top-0 border-b border-white/50 bg-white/60 uppercase tracking-wider text-[#2b5243] backdrop-blur-md dark:border-white/10 dark:bg-slate-950/85 dark:text-[#9ec5b6]">
           <tr>
-            <th class="px-3 py-2">Mes</th>
-            <th class="px-3 py-2">Presupuesto</th>
-            <th class="px-3 py-2">Gasto Cloud</th>
-            <th class="px-3 py-2">Fuga Est.</th>
-            <th class="px-3 py-2">Disponible</th>
+            <th class="px-3 py-2">{{ 'finance.colMonth' | t }}</th>
+            <th class="px-3 py-2">{{ 'finance.colBudget' | t }}</th>
+            <th class="px-3 py-2">{{ 'finance.colSpend' | t }}</th>
+            <th class="px-3 py-2">{{ 'finance.colWaste' | t }}</th>
+            <th class="px-3 py-2">{{ 'finance.colAvailable' | t }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/40 dark:divide-white/10">

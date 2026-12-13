@@ -25,6 +25,8 @@ import {
   UpdateProfileRequest,
 } from '../models/auth.models';
 import { AuthSessionStore } from './auth-session.store';
+import { CurrencyService } from './currency.service';
+import { I18nService } from './i18n.service';
 import { ThemeService } from './theme.service';
 
 interface BackendUserProfileDto {
@@ -35,6 +37,7 @@ interface BackendUserProfileDto {
   phone: string | null;
   bio: string | null;
   currency: string | null;
+  language: string | null;
   themeMode: string | null;
   accentTheme: string | null;
   customAccentHex: string | null;
@@ -48,6 +51,8 @@ export class AuthService {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly sessionStore = inject(AuthSessionStore);
   private readonly themeService = inject(ThemeService);
+  private readonly currencyService = inject(CurrencyService);
+  private readonly i18nService = inject(I18nService);
   private readonly recentActivitySignal = signal<ProfileActivityItem[]>([]);
 
   readonly currentUser = this.sessionStore.currentUser.asReadonly();
@@ -337,6 +342,8 @@ export class AuthService {
             const current =
               this.sessionStore.currentUser() ?? this.buildProfileFromEmail(remote.email);
             this.sessionStore.currentUser.set(this.mergeBackendProfile(current, remote));
+            this.currencyService.hydrateFromBackend(remote.currency);
+            this.i18nService.hydrateFromBackend(remote.language);
             this.loadRecentActivity();
             return {
               success: true,
@@ -442,6 +449,8 @@ export class AuthService {
       );
       if (remote) {
         this.sessionStore.currentUser.set(this.mergeBackendProfile(fallback, remote));
+        this.currencyService.hydrateFromBackend(remote.currency);
+        this.i18nService.hydrateFromBackend(remote.language);
         this.themeService.hydrateFromBackend(
           remote.themeMode,
           remote.accentTheme,
@@ -474,6 +483,7 @@ export class AuthService {
       phone: remote.phone ?? fallback.phone,
       bio: remote.bio ?? fallback.bio,
       currency: validCurrency,
+      language: remote.language === 'en' ? 'en' : 'es',
       role: remote.role === 'ADMIN' ? 'ADMIN' : 'USER',
       memberSince: remote.createdAt ? remote.createdAt.slice(0, 10) : fallback.memberSince,
     };

@@ -2,6 +2,9 @@ import { Component, computed, effect, inject, OnInit, signal } from '@angular/co
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { CurrencyService } from '../../core/services/currency.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { BudgetAllocationFrequency } from '../finance/models/finance.model';
 import { FinanceService } from '../finance/services/finance.service';
 import { DataSourceType } from '../radar/models/radar.model';
@@ -10,19 +13,21 @@ interface ServiceOption {
   type: DataSourceType;
   badge: string;
   title: string;
-  description: string;
+  descriptionKey: string;
   essential?: boolean;
 }
 
 @Component({
   selector: 'app-onboarding',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, TranslatePipe],
   templateUrl: './onboarding.component.html',
 })
 export class OnboardingComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly financeService = inject(FinanceService);
+  readonly currencyService = inject(CurrencyService);
+  readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
 
   readonly isSaving = signal(false);
@@ -44,64 +49,64 @@ export class OnboardingComponent implements OnInit {
       type: 'CLOUD_BILLING_CUR',
       badge: 'CUR',
       title: '1. AWS Billing CUR',
-      description: 'Cost & Usage Report consolidado por cuenta y etiquetas Owner.',
+      descriptionKey: 'onboarding.svc.CLOUD_BILLING_CUR',
       essential: true,
     },
     {
       type: 'EC2_COMPUTE',
       badge: 'EC2',
       title: '2. Amazon EC2',
-      description: 'Instancias de cómputo, CPU promedio y horas ociosas 24/7.',
+      descriptionKey: 'onboarding.svc.EC2_COMPUTE',
       essential: true,
     },
     {
       type: 'RDS_DATABASES',
       badge: 'RDS',
       title: '3. Amazon RDS',
-      description: 'Bases de datos SQL sobredimensionadas o encendidas en dev/staging.',
+      descriptionKey: 'onboarding.svc.RDS_DATABASES',
       essential: true,
     },
     {
       type: 'EBS_STORAGE',
       badge: 'EBS',
       title: '4. Amazon EBS',
-      description: 'Volúmenes unattached y bloques de almacenamiento huérfanos.',
+      descriptionKey: 'onboarding.svc.EBS_STORAGE',
     },
     {
       type: 'S3_OBJECTS',
       badge: 'S3',
       title: '5. Amazon S3',
-      description: 'Buckets Standard sin reglas de Lifecycle o transición a IA/Glacier.',
+      descriptionKey: 'onboarding.svc.S3_OBJECTS',
     },
     {
       type: 'VPC_NAT_TRANSFER',
       badge: 'NAT',
       title: '6. NAT Gateway',
-      description: 'Tráfico saliente masivo sin Gateway VPC Endpoint hacia S3.',
+      descriptionKey: 'onboarding.svc.VPC_NAT_TRANSFER',
     },
     {
       type: 'ELB_EIP_NETWORK',
       badge: 'ELB',
       title: '7. ELB & Elastic IPs',
-      description: 'Balanceadores sin tráfico y direcciones IP elásticas sin asociar.',
+      descriptionKey: 'onboarding.svc.ELB_EIP_NETWORK',
     },
     {
       type: 'LAMBDA_SERVERLESS',
       badge: 'Lambda',
       title: '8. AWS Lambda',
-      description: 'Invocaciones, memoria sobreasignada y tormentas de reintentos.',
+      descriptionKey: 'onboarding.svc.LAMBDA_SERVERLESS',
     },
     {
       type: 'CLOUDWATCH_LOGS',
       badge: 'Logs',
       title: '9. CloudWatch Logs',
-      description: 'Ingesta excesiva en nivel debug sin política de retención.',
+      descriptionKey: 'onboarding.svc.CLOUDWATCH_LOGS',
     },
     {
       type: 'BEDROCK_GENAI',
       badge: 'Bedrock',
       title: '10. Amazon Bedrock',
-      description: 'Consumo de tokens GenAI y enrutamiento de modelos premium.',
+      descriptionKey: 'onboarding.svc.BEDROCK_GENAI',
       essential: true,
     },
   ];
@@ -120,10 +125,12 @@ export class OnboardingComponent implements OnInit {
   constructor() {
     effect(() => {
       const cfg = this.financeService.scheduledBudget();
+      this.currencyService.currency();
+      this.currencyService.rates();
       this.form.patchValue(
         {
           costCenter: cfg.costCenter,
-          amountUsd: cfg.amountUsd,
+          amountUsd: Math.round(this.currencyService.convertFromUsd(cfg.amountUsd)),
           frequency: cfg.frequency,
           nextResetDay: cfg.nextResetDay,
           warningThresholdPct: cfg.warningThresholdPct,
@@ -135,6 +142,10 @@ export class OnboardingComponent implements OnInit {
         this.selectedSourcesSet.set(new Set(cfg.selectedSources));
       }
     });
+  }
+
+  get amountEquivalentUsd(): number {
+    return Math.round(this.currencyService.convertToUsd(Number(this.form.controls.amountUsd.value || 0)));
   }
 
   ngOnInit(): void {
@@ -180,28 +191,27 @@ export class OnboardingComponent implements OnInit {
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.errorMessage.set('Verifica los parámetros iniciales de tu presupuesto Cloud.');
+      this.errorMessage.set(this.i18n.t('onboarding.errInvalid'));
       return;
     }
 
     const selectedSources = Array.from(this.selectedSourcesSet());
     if (selectedSources.length < 2) {
-      this.errorMessage.set(
-        'Selecciona al menos 2 servicios AWS para habilitar la carga de CSV y correlación en el Radar.',
-      );
+      this.errorMessage.set(this.i18n.t('onboarding.errMin2'));
       return;
     }
 
     const raw = this.form.getRawValue();
     const warning = Number(raw.warningThresholdPct);
     const critical = Math.max(warning + 5, Number(raw.criticalThresholdPct));
+    const amountUsd = Math.max(1, Math.round(this.currencyService.convertToUsd(Number(raw.amountUsd))));
 
     this.isSaving.set(true);
     this.financeService
       .saveScheduledBudget({
         enabled: true,
         costCenter: raw.costCenter.trim(),
-        amountUsd: Number(raw.amountUsd),
+        amountUsd,
         frequency: raw.frequency,
         nextResetDay: Number(raw.nextResetDay),
         warningThresholdPct: warning,
@@ -215,9 +225,7 @@ export class OnboardingComponent implements OnInit {
           void this.router.navigate(['/app/radar']);
         },
         error: () => {
-          this.errorMessage.set(
-            'No se pudo guardar la configuración inicial en el servidor. Intenta nuevamente.',
-          );
+          this.errorMessage.set(this.i18n.t('onboarding.errServer'));
         },
       });
   }

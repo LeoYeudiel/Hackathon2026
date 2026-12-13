@@ -3,6 +3,7 @@ import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AuthSessionStore } from '../../../core/services/auth-session.store';
+import { I18nService } from '../../../core/services/i18n.service';
 import { DataSourceType } from '../../radar/models/radar.model';
 import { RadarService } from '../../radar/services/radar.service';
 import {
@@ -52,6 +53,7 @@ export class FinanceService {
   private readonly http = inject(HttpClient);
   private readonly radarService = inject(RadarService);
   private readonly sessionStore = inject(AuthSessionStore);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/finance`;
   private lastSessionUserId: string | null = this.sessionStore.currentUser()?.id ?? null;
 
@@ -177,7 +179,7 @@ export class FinanceService {
         environment: normalizeEnvironment(pt.environment),
         amountUsd: Math.round(pt.totalCostUsd),
         wasteUsd: Math.round(pt.wasteCostUsd),
-        date: analysis.analyzedAt ? analysis.analyzedAt.slice(0, 10) : '2026-12-12',
+        date: analysis.analyzedAt ? analysis.analyzedAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
         origin: 'Radar',
       }));
 
@@ -221,12 +223,15 @@ export class FinanceService {
   readonly budgetAlert = computed<BudgetAlertStatus>(() => {
     const pct = this.budgetConsumptionPct();
     const config = this.scheduledBudgetSignal();
+    const en = this.i18n.lang() === 'en';
 
     if (pct >= config.criticalThresholdPct) {
       return {
         level: 'critical',
         consumptionPct: pct,
-        message: `Consumo al ${pct}% del presupuesto mensual (supera umbral crítico de ${config.criticalThresholdPct}%). Remedia hallazgos en el Radar para recuperar margen.`,
+        message: en
+          ? `Spend at ${pct}% of monthly budget (exceeds ${config.criticalThresholdPct}% critical threshold). Remediate Radar findings to recover margin.`
+          : `Consumo al ${pct}% del presupuesto mensual (supera umbral crítico de ${config.criticalThresholdPct}%). Remedia hallazgos en el Radar para recuperar margen.`,
       };
     }
 
@@ -234,14 +239,18 @@ export class FinanceService {
       return {
         level: 'warning',
         consumptionPct: pct,
-        message: `Consumo al ${pct}% del presupuesto mensual (supera umbral de alerta de ${config.warningThresholdPct}%).`,
+        message: en
+          ? `Spend at ${pct}% of monthly budget (exceeds ${config.warningThresholdPct}% warning threshold).`
+          : `Consumo al ${pct}% del presupuesto mensual (supera umbral de alerta de ${config.warningThresholdPct}%).`,
       };
     }
 
     return {
       level: 'ok',
       consumptionPct: pct,
-      message: `Consumo saludable (${pct}% del presupuesto mensual asignado).`,
+      message: en
+        ? `Healthy spend (${pct}% of monthly allocated budget).`
+        : `Consumo saludable (${pct}% del presupuesto mensual asignado).`,
     };
   });
 

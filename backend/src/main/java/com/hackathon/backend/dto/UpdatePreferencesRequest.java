@@ -10,5 +10,11 @@ public record UpdatePreferencesRequest(
         String accentTheme,
 
         @Size(max = 10, message = "customAccentHex no puede superar 10 caracteres")
-        String customAccentHex) {
+        String customAccentHex,
+
+        @Size(max = 10, message = "currency no puede superar 10 caracteres")
+        String currency,
+
+        @Size(max = 5, message = "language no puede superar 5 caracteres")
+        String language) {
 }

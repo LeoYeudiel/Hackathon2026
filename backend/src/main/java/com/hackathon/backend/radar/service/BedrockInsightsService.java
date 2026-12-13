@@ -46,6 +46,13 @@ public class BedrockInsightsService {
     public BedrockGenerationResult synthesizeTopFindings(
             List<ExecutiveFinding> deterministicFindings,
             String statisticalEvidenceSummary) {
+        return synthesizeTopFindings(deterministicFindings, statisticalEvidenceSummary, "es");
+    }
+
+    public BedrockGenerationResult synthesizeTopFindings(
+            List<ExecutiveFinding> deterministicFindings,
+            String statisticalEvidenceSummary,
+            String language) {
         if (deterministicFindings == null || deterministicFindings.isEmpty()) {
             return new BedrockGenerationResult(false, List.of());
         }
@@ -54,7 +61,8 @@ public class BedrockInsightsService {
         }
 
         try {
-            String prompt = buildPrompt(deterministicFindings, statisticalEvidenceSummary);
+            String lang = "en".equalsIgnoreCase(language) ? "en" : "es";
+            String prompt = buildPrompt(deterministicFindings, statisticalEvidenceSummary, lang);
             AwsRadarProperties.BedrockProperties bedrock = radarProperties.getBedrock();
 
             ConverseResponse response = invokeWithInferenceProfileFallback(
@@ -146,34 +154,61 @@ public class BedrockInsightsService {
         return "us";
     }
 
-    private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary) {
+    private String buildPrompt(List<ExecutiveFinding> seedFindings, String summary, String lang) {
         int count = seedFindings.size();
         String detectedServices = seedFindings.stream()
                 .flatMap(f -> f.sourcesCrossed() != null ? f.sourcesCrossed().stream() : java.util.stream.Stream.empty())
                 .distinct()
                 .collect(java.util.stream.Collectors.joining(", "));
         if (detectedServices.isBlank()) {
-            detectedServices = "servicios AWS analizados";
+            detectedServices = "en".equals(lang) ? "analyzed AWS services" : "servicios AWS analizados";
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append(String.format("""
-                Eres un Arquitecto Principal FinOps experto en optimizacion de costos en AWS.
-                Recibiste evidencia estadistica consolidada unicamente de estos servicios: %s.
-                Redacta los %d hallazgos ejecutivos detectados en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
-                IMPORTANTE: Usa UNICAMENTE los servicios mencionados en los hallazgos base; NO menciones ni recomiendes acciones para servicios AWS que el usuario no tenga seleccionados o que no aparezcan en la evidencia.
+        if ("en".equals(lang)) {
+            sb.append(String.format("""
+                    You are a Principal FinOps Architect specialized in AWS cost optimization.
+                    You received statistical evidence strictly for these services: %s.
+                    Write the %d detected executive findings in clear, concise, actionable English while preserving the exact USD figures.
+                    IMPORTANT: Mention ONLY the services listed in the base findings; DO NOT mention or recommend actions for AWS services not selected by the user.
 
-                Evidencia estadistica FinOps:
-                """, detectedServices, count)).append(summary).append("\n\nHallazgos base detectados:\n");
+                    FinOps statistical evidence:
+                    """, detectedServices, count));
+        } else {
+            sb.append(String.format("""
+                    Eres un Arquitecto Principal FinOps experto en optimizacion de costos en AWS.
+                    Recibiste evidencia estadistica consolidada unicamente de estos servicios: %s.
+                    Redacta los %d hallazgos ejecutivos detectados en espanol claro, directo y accionable, conservando exactamente las cifras en USD calculadas.
+                    IMPORTANTE: Usa UNICAMENTE los servicios mencionados en los hallazgos base; NO menciones ni recomiendes acciones para servicios AWS que el usuario no tenga seleccionados o que no aparezcan en la evidencia.
+
+                    Evidencia estadistica FinOps:
+                    """, detectedServices, count));
+        }
+        sb.append(summary).append("\n\nBase findings / Hallazgos base:\n");
 
         for (ExecutiveFinding f : seedFindings) {
             sb.append(String.format(
-                    "- Rank %d | Severidad: %s | Titulo base: %s | Impacto USD/mes: %.2f | Ahorro Anual USD: %.2f | Delta %%: %.1f | Metricas: %s%n",
+                    "- Rank %d | Severity: %s | Base Title: %s | Impact USD/mo: %.2f | Annual Savings USD: %.2f | Delta %%: %.1f | Metrics: %s%n",
                     f.rank(), f.severity(), f.title(), f.financialImpactUsd(), f.annualizedSavingsUsd(),
                     f.deltaPercentage(), f.supportingMetrics()));
         }
 
-        sb.append(String.format("""
+        String jsonInstruction = "en".equals(lang)
+                ? """
+
+                Return ONLY a valid JSON array (no extra text) with exactly %d objects using this structure:
+                [
+                  {
+                    "rank": 1,
+                    "severity": "CRITICO",
+                    "title": "Short executive FinOps title in English",
+                    "executiveSummary": "1-2 sentence summary with exact USD impact",
+                    "rootCause": "Root cause explanation across detected AWS telemetry",
+                    "recommendation": "Concrete technical FinOps remediation action"
+                  }
+                ]
+                """
+                : """
 
                 Devuelve UNICAMENTE un arreglo JSON valido (sin texto extra) con exactamente %d objetos con esta estructura:
                 [
@@ -182,11 +217,12 @@ public class BedrockInsightsService {
                     "severity": "CRITICO",
                     "title": "Titulo ejecutivo FinOps corto",
                     "executiveSummary": "Resumen en 1-2 frases con impacto exacto en USD",
-                    "rootCause": "Explicacion de causa raiz cruzando facturacion CUR, inventario y metricas CloudWatch",
-                    "recommendation": "Accion tecnica concreta de remediacion FinOps (ej. rightsizing, VPC Endpoint, Bedrock routing, Instance Scheduler)"
+                    "rootCause": "Explicacion de causa raiz cruzando las metricas detectadas",
+                    "recommendation": "Accion tecnica concreta de remediacion FinOps"
                   }
                 ]
-                """, count));
+                """;
+        sb.append(String.format(jsonInstruction, count));
         return sb.toString();
     }
 

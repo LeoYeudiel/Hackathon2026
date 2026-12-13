@@ -183,11 +183,28 @@ public class UserService {
         if (request.customAccentHex() != null && !request.customAccentHex().isBlank()) {
             user.setCustomAccentHex(request.customAccentHex().trim().toLowerCase());
         }
+        if (request.currency() != null && !request.currency().isBlank()) {
+            String cur = request.currency().trim().toUpperCase();
+            if ("USD".equals(cur) || "EUR".equals(cur) || "MXN".equals(cur)) {
+                user.setCurrency(cur);
+            }
+        }
+        if (request.language() != null && !request.language().isBlank()) {
+            String lang = request.language().trim().toLowerCase();
+            if ("es".equals(lang) || "en".equals(lang)) {
+                user.setLanguage(lang);
+            }
+        }
         User saved = userRepository.save(user);
         activityService.record(
                 jwt.getSubject(),
                 "Preferencias visuales actualizadas",
-                "Tema " + saved.getThemeMode() + " • Acento " + saved.getAccentTheme(),
+                String.format(
+                        "Tema %s • Acento %s • %s • %s",
+                        saved.getThemeMode(),
+                        saved.getAccentTheme(),
+                        saved.getCurrency(),
+                        saved.getLanguage().toUpperCase()),
                 "Interfaz Glassmorphism");
         return UserResponse.from(saved);
     }

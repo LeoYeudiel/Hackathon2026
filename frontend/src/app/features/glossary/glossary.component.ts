@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { I18nService } from '../../core/services/i18n.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import {
   GLOSSARY_ENTRIES,
   GlossaryCategory,
@@ -10,23 +12,24 @@ import {
 
 interface CategoryTab {
   id: GlossaryCategory;
-  label: string;
+  labelKey: string;
 }
 
 @Component({
   selector: 'app-glossary',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, TranslatePipe],
   templateUrl: './glossary.component.html',
 })
 export class GlossaryComponent {
+  readonly i18n = inject(I18nService);
   readonly entries = GLOSSARY_ENTRIES;
 
   readonly tabs: CategoryTab[] = [
-    { id: 'ALL', label: 'Todos' },
-    { id: 'LEAKS', label: 'Causas de Fugas (10 AWS)' },
-    { id: 'CSV_COLUMNS', label: 'Columnas CSV' },
-    { id: 'FINOPS_CONCEPTS', label: 'Conceptos FinOps' },
+    { id: 'ALL', labelKey: 'glossary.tabAll' },
+    { id: 'LEAKS', labelKey: 'glossary.tabLeaks' },
+    { id: 'CSV_COLUMNS', labelKey: 'glossary.tabColumns' },
+    { id: 'FINOPS_CONCEPTS', labelKey: 'glossary.tabConcepts' },
   ];
 
   readonly selectedCategory = signal<GlossaryCategory>('ALL');

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthActionResult } from '../../../core/models/auth.models';
 import { AuthService } from '../../../core/services/auth.service';
+import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { passwordsMatchValidator } from '../validators/password.validators';
 
 export type ForgotPasswordStep = 'request' | 'confirm' | 'done';
@@ -11,7 +12,7 @@ export type ForgotPasswordStep = 'request' | 'confirm' | 'done';
 @Component({
   selector: 'app-forgot-password',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, TranslatePipe],
   templateUrl: './forgot-password.component.html',
 })
 export class ForgotPasswordComponent {

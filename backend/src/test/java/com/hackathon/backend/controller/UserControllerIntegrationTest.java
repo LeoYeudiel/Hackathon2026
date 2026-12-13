@@ -36,6 +36,13 @@ class UserControllerIntegrationTest {
         mockMvc.perform(get("/api/public/ping"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/api/public/exchange-rates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.base").value("USD"))
+                .andExpect(jsonPath("$.rates.USD").value(1.0))
+                .andExpect(jsonPath("$.rates.EUR").isNumber())
+                .andExpect(jsonPath("$.rates.MXN").isNumber());
     }
 
     @Test
@@ -90,12 +97,16 @@ class UserControllerIntegrationTest {
                                 {
                                   "themeMode": "dark",
                                   "accentTheme": "blue",
-                                  "customAccentHex": "#3b82f6"
+                                  "customAccentHex": "#3b82f6",
+                                  "currency": "MXN",
+                                  "language": "en"
                                 }
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.themeMode").value("dark"))
-                .andExpect(jsonPath("$.accentTheme").value("blue"));
+                .andExpect(jsonPath("$.accentTheme").value("blue"))
+                .andExpect(jsonPath("$.currency").value("MXN"))
+                .andExpect(jsonPath("$.language").value("en"));
 
         mockMvc.perform(get("/api/users/me/activity").with(userJwt))
                 .andExpect(status().isOk())

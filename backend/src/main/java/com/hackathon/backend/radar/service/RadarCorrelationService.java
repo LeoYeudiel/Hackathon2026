@@ -190,10 +190,15 @@ public class RadarCorrelationService {
     }
 
     public RadarAnalysisResponse loadDemoAndAnalyze(String workspaceId) {
-        return loadDemoAndAnalyze(workspaceId, null);
+        return loadDemoAndAnalyze(workspaceId, null, "es");
     }
 
     public RadarAnalysisResponse loadDemoAndAnalyze(String workspaceId, List<DataSourceType> selectedSources) {
+        return loadDemoAndAnalyze(workspaceId, selectedSources, "es");
+    }
+
+    public RadarAnalysisResponse loadDemoAndAnalyze(
+            String workspaceId, List<DataSourceType> selectedSources, String language) {
         List<DataSourceType> targets =
                 selectedSources != null && selectedSources.size() >= 2
                         ? selectedSources.stream().distinct().toList()
@@ -211,7 +216,7 @@ public class RadarCorrelationService {
                 throw new InvalidFileException("Error leyendo muestra " + sample.fileName());
             }
         }
-        return analyze(workspaceId);
+        return analyze(workspaceId, language);
     }
 
     public Optional<RadarAnalysisResponse> getLatestAnalysis(String workspaceId) {
@@ -242,14 +247,20 @@ public class RadarCorrelationService {
     }
 
     public RadarAnalysisResponse analyze(String workspaceId) {
+        return analyze(workspaceId, "es");
+    }
+
+    public RadarAnalysisResponse analyze(String workspaceId, String language) {
+        String lang = "en".equalsIgnoreCase(language) ? "en" : "es";
         WorkspaceState state = getOrCreateWorkspace(workspaceId);
         if (state.aggregates.size() < 2) {
-            throw new InvalidFileException(
-                    "Carga al menos 2 fuentes AWS distintas para ejecutar el cruce FinOps.");
+            throw new InvalidFileException("en".equals(lang)
+                    ? "Upload at least 2 distinct AWS sources to run FinOps correlation."
+                    : "Carga al menos 2 fuentes AWS distintas para ejecutar el cruce FinOps.");
         }
 
         MergedMetrics merged = mergeWorkspaceAggregates(state);
-        List<CorrelatedCloudRow> evaluatedResources = evaluateResources(merged.resources);
+        List<CorrelatedCloudRow> evaluatedResources = evaluateResources(merged.resources, lang);
 
         Optional<List<Map<String, String>>> athenaSummary = athenaQueryService.runCrossSourceSummaryQuery();
         boolean usedAthena = athenaSummary.isPresent();
@@ -267,11 +278,15 @@ public class RadarCorrelationService {
         RadarChartsData charts = new RadarChartsData(dailyTrend, serviceEfficiency, wasteByCategory);
 
         List<ExecutiveFinding> deterministicFindings = buildFinOpsFindings(
-                kpis, dailyTrend, evaluatedResources, wasteByCategory, state);
+                kpis, dailyTrend, evaluatedResources, wasteByCategory, state, lang);
         String evidenceSummary = buildStatisticalSummary(kpis, topAnomalousRows, athenaSummary.orElse(List.of()));
 
-        BedrockInsightsService.BedrockGenerationResult bedrockResult =
-                bedrockInsightsService.synthesizeTopFindings(deterministicFindings, evidenceSummary);
+        BedrockInsightsService.BedrockGenerationResult rawBedrockResult = "en".equals(lang)
+                ? bedrockInsightsService.synthesizeTopFindings(deterministicFindings, evidenceSummary, lang)
+                : bedrockInsightsService.synthesizeTopFindings(deterministicFindings, evidenceSummary);
+        BedrockInsightsService.BedrockGenerationResult bedrockResult = rawBedrockResult != null
+                ? rawBedrockResult
+                : new BedrockInsightsService.BedrockGenerationResult(false, deterministicFindings);
 
         String engineLabel = resolveEngineLabel(state, usedAthena, bedrockResult.usedBedrock());
 
@@ -319,7 +334,8 @@ public class RadarCorrelationService {
         return merged;
     }
 
-    private List<CorrelatedCloudRow> evaluateResources(Map<String, ResourceAgg> resourceMap) {
+    private List<CorrelatedCloudRow> evaluateResources(Map<String, ResourceAgg> resourceMap, String lang) {
+        boolean en = "en".equals(lang);
         List<CorrelatedCloudRow> rows = new ArrayList<>(resourceMap.size());
 
         for (ResourceAgg r : resourceMap.values()) {
@@ -342,7 +358,9 @@ public class RadarCorrelationService {
                 wasteUsd = r.costUsd;
                 wasteCategory = CAT_ZOMBIES_UNTAGGED;
                 score = Math.max(score, 92.0);
-                reasons.add("Recurso huérfano/zombi (" + r.state + ") sin tráfico activo");
+                reasons.add(en
+                        ? "Orphan/zombie resource (" + r.state + ") with no active traffic"
+                        : "Recurso huérfano/zombi (" + r.state + ") sin tráfico activo");
             } else if (svcLower.contains("bedrock")) {
                 boolean premiumModel = r.resourceType.toLowerCase(Locale.ROOT).contains("sonnet")
                         || r.resourceType.toLowerCase(Locale.ROOT).contains("opus");
@@ -350,44 +368,57 @@ public class RadarCorrelationService {
                     wasteUsd = round2(r.costUsd * 0.58);
                     wasteCategory = CAT_BEDROCK_TOKENS;
                     score = Math.max(score, 84.0);
-                    reasons.add(String.format("Pico de %,d tokens en %s sin model routing/caché", r.tokensSum, r.resourceType));
+                    reasons.add(en
+                            ? String.format("Spike of %,d tokens on %s without model routing/caching", r.tokensSum, r.resourceType)
+                            : String.format("Pico de %,d tokens en %s sin model routing/caché", r.tokensSum, r.resourceType));
                 }
             } else if (svcLower.contains("nat") && avgNetGb >= 180.0) {
                 wasteUsd = round2(r.networkGbSum * 0.045 * 0.72);
                 wasteCategory = CAT_NET_SERVERLESS_LOGS;
                 score = Math.max(score, 86.0);
-                reasons.add(String.format("Tráfico saliente %.0f GB vía NAT Gateway sin VPC Endpoint", r.networkGbSum));
+                reasons.add(en
+                        ? String.format("Outbound traffic %.0f GB via NAT Gateway without VPC Endpoint", r.networkGbSum)
+                        : String.format("Tráfico saliente %.0f GB vía NAT Gateway sin VPC Endpoint", r.networkGbSum));
             } else if (svcLower.contains("lambda") && avgError >= 18.0) {
                 wasteUsd = round2(r.costUsd * Math.min(0.75, avgError / 100.0));
                 wasteCategory = CAT_NET_SERVERLESS_LOGS;
                 score = Math.max(score, 88.0);
-                reasons.add(String.format("Tormenta de reintentos Lambda (%.1f%% error rate)", avgError));
+                reasons.add(en
+                        ? String.format("Lambda retry storm (%.1f%% error rate)", avgError)
+                        : String.format("Tormenta de reintentos Lambda (%.1f%% error rate)", avgError));
             } else if (svcLower.contains("cloudwatch")
                     && (r.resourceType.toLowerCase(Locale.ROOT).contains("noretention") || avgNetGb >= 25.0)) {
                 wasteUsd = round2(r.costUsd * 0.55);
                 wasteCategory = CAT_NET_SERVERLESS_LOGS;
                 score = Math.max(score, 78.0);
-                reasons.add("Log Group sin retención con ingesta debug desbordada");
+                reasons.add(en
+                        ? "Log Group without retention policy and excessive debug ingestion"
+                        : "Log Group sin retención con ingesta debug desbordada");
             } else if (svcLower.contains("s3") && r.resourceType.toLowerCase(Locale.ROOT).contains("nolifecycle")) {
                 wasteUsd = round2(r.costUsd * 0.48);
                 wasteCategory = CAT_ZOMBIES_UNTAGGED;
                 score = Math.max(score, 70.0);
-                reasons.add("Objetos fríos en S3 Standard sin política de Lifecycle");
+                reasons.add(en
+                        ? "Cold objects in S3 Standard without Lifecycle policy"
+                        : "Objetos fríos en S3 Standard sin política de Lifecycle");
             } else if ((svcLower.contains("ec2") || svcLower.contains("rds")) && nonProd
                     && (avgIdle >= 12 || (avgCpu > 0 && avgCpu < 12.0))) {
                 double ratio = (avgCpu > 0 && avgCpu < 12.0 && avgIdle >= 12) ? 0.65 : 0.50;
                 wasteUsd = round2(r.costUsd * ratio);
                 wasteCategory = CAT_IDLE_RIGHTSIZING;
                 score = Math.max(score, 80.0 + Math.min(15.0, (12.0 - avgCpu)));
-                reasons.add(String.format("Entorno %s (%s) 24/7 con CPU %.1f%% y %dh ociosas/día",
-                        r.environment, r.resourceType, avgCpu, avgIdle));
+                reasons.add(en
+                        ? String.format("%s env (%s) running 24/7 at %.1f%% CPU and %dh idle/day",
+                                r.environment, r.resourceType, avgCpu, avgIdle)
+                        : String.format("Entorno %s (%s) 24/7 con CPU %.1f%% y %dh ociosas/día",
+                                r.environment, r.resourceType, avgCpu, avgIdle));
             } else if (svcLower.contains("billing") && (avgNetGb >= 120.0 || r.tokensSum > 100_000)) {
                 wasteUsd = round2(r.costUsd * 0.35);
                 wasteCategory = svcLower.contains("bedrock")
                         ? CAT_BEDROCK_TOKENS
                         : CAT_NET_SERVERLESS_LOGS;
                 score = Math.max(score, 62.0);
-                reasons.add("Desviación en línea de facturación CUR");
+                reasons.add(en ? "CUR billing line spend deviation" : "Desviación en línea de facturación CUR");
             }
 
             if (untagged) {
@@ -396,11 +427,13 @@ public class RadarCorrelationService {
                     wasteCategory = CAT_ZOMBIES_UNTAGGED;
                 }
                 score = Math.min(100.0, score + 8.0);
-                reasons.add("Sin tag Owner (Sin gobierno)");
+                reasons.add(en ? "Missing Owner tag (No governance)" : "Sin tag Owner (Sin gobierno)");
             }
 
             boolean anomalous = !reasons.isEmpty() && score >= 35.0;
-            String reasonText = reasons.isEmpty() ? "Consumo dentro de línea base FinOps" : String.join(" • ", reasons);
+            String reasonText = reasons.isEmpty()
+                    ? (en ? "Usage within FinOps baseline" : "Consumo dentro de línea base FinOps")
+                    : String.join(" • ", reasons);
 
             rows.add(new CorrelatedCloudRow(
                     r.latestDate,
@@ -535,7 +568,9 @@ public class RadarCorrelationService {
             List<DailySpendPoint> dailyTrend,
             List<CorrelatedCloudRow> evaluatedResources,
             List<WasteCategoryPoint> wasteByCategory,
-            WorkspaceState state) {
+            WorkspaceState state,
+            String lang) {
+        boolean en = "en".equals(lang);
 
         Map<String, Double> catTotals = wasteByCategory.stream()
                 .collect(LinkedHashMap::new, (m, c) -> m.put(c.category(), c.amountUsd()), Map::putAll);
@@ -568,18 +603,18 @@ public class RadarCorrelationService {
         List<ExecutiveFinding> ordered = new ArrayList<>(3);
 
         if (idleWaste > 0.0 && !idleRows.isEmpty()) {
-            ordered.add(buildIdleFinding(idleWaste, idleRows, avgIdleCpu, state));
+            ordered.add(buildIdleFinding(idleWaste, idleRows, avgIdleCpu, state, en));
         }
 
         double combinedAnomalyWaste = round2(netLogsWaste + bedrockWaste);
         if (combinedAnomalyWaste > 0.0 && (!netRows.isEmpty() || !bedrockRows.isEmpty())) {
             ordered.add(buildNetBedrockFinding(
-                    combinedAnomalyWaste, anomalousDays, netRows, bedrockRows, totalBedrockTokens));
+                    combinedAnomalyWaste, anomalousDays, netRows, bedrockRows, totalBedrockTokens, en));
         }
 
         if (zombieWaste > 0.0 && (!zombieRows.isEmpty() || kpis.untaggedSpendUsd() > 0.0)) {
             ordered.add(buildZombieUntaggedFinding(
-                    kpis, zombieWaste, zombieRows, state));
+                    kpis, zombieWaste, zombieRows, state, en));
         }
 
         if (ordered.isEmpty()) {
@@ -612,7 +647,8 @@ public class RadarCorrelationService {
             double idleWaste,
             List<CorrelatedCloudRow> idleRows,
             double avgIdleCpu,
-            WorkspaceState state) {
+            WorkspaceState state,
+            boolean en) {
         boolean hasEc2 = idleRows.stream().anyMatch(r -> r.service().toLowerCase(Locale.ROOT).contains("ec2"));
         boolean hasRds = idleRows.stream().anyMatch(r -> r.service().toLowerCase(Locale.ROOT).contains("rds"));
 
@@ -630,14 +666,16 @@ public class RadarCorrelationService {
             sourcesCrossed.add("Amazon RDS");
         }
         if (idleServiceLabels.isEmpty()) {
-            idleServiceLabels.add("Cómputo");
+            idleServiceLabels.add(en ? "Compute" : "Cómputo");
         }
 
         List<String> envs = idleRows.stream()
                 .map(CorrelatedCloudRow::environment)
                 .distinct()
                 .toList();
-        String envLabel = envs.isEmpty() ? "entornos no productivos" : String.join("/", envs);
+        String envLabel = envs.isEmpty()
+                ? (en ? "non-prod environments" : "entornos no productivos")
+                : String.join("/", envs);
 
         List<String> instanceTypes = idleRows.stream()
                 .map(CorrelatedCloudRow::resourceType)
@@ -646,19 +684,25 @@ public class RadarCorrelationService {
                 .limit(3)
                 .toList();
         String typesLabel = instanceTypes.isEmpty()
-                ? "instancias sobredimensionadas"
+                ? (en ? "oversized instances" : "instancias sobredimensionadas")
                 : String.join(", ", instanceTypes);
 
-        String serviceLabel = joinNatural(idleServiceLabels);
+        String serviceLabel = joinNatural(idleServiceLabels, en);
         List<String> recommendations = new ArrayList<>();
         if (hasEc2) {
-            recommendations.add("Programar apagado automático en EC2 (AWS Instance Scheduler de 20:00 a 07:00 y fines de semana) y aplicar rightsizing hacia Graviton (`aws ec2 stop-instances`).");
+            recommendations.add(en
+                    ? "Schedule automatic EC2 off-hours shutdown (AWS Instance Scheduler 20:00–07:00 and weekends) and apply rightsizing to Graviton (`aws ec2 stop-instances`)."
+                    : "Programar apagado automático en EC2 (AWS Instance Scheduler de 20:00 a 07:00 y fines de semana) y aplicar rightsizing hacia Graviton (`aws ec2 stop-instances`).");
         }
         if (hasRds) {
-            recommendations.add("Desactivar Multi-AZ en bases RDS no productivas, programar detención fuera de horario (`aws rds stop-db-instance`) o migrar a Aurora Serverless v2.");
+            recommendations.add(en
+                    ? "Disable Multi-AZ on non-prod RDS instances, schedule off-hours stop (`aws rds stop-db-instance`) or migrate to Aurora Serverless v2."
+                    : "Desactivar Multi-AZ en bases RDS no productivas, programar detención fuera de horario (`aws rds stop-db-instance`) o migrar a Aurora Serverless v2.");
         }
         if (recommendations.isEmpty()) {
-            recommendations.add("Aplicar rightsizing y programación de encendido/apagado automático en entornos no productivos.");
+            recommendations.add(en
+                    ? "Apply rightsizing and scheduled start/stop automation in non-prod environments."
+                    : "Aplicar rightsizing y programación de encendido/apagado automático en entornos no productivos.");
         }
 
         List<String> sqlServices = idleRows.stream()
@@ -683,23 +727,28 @@ public class RadarCorrelationService {
                 sqlEnvs.isEmpty() ? "'dev', 'staging'" : String.join(", ", sqlEnvs));
 
         Map<String, String> metrics = new LinkedHashMap<>();
-        metrics.put("Recursos afectados", String.valueOf(idleRows.size()));
-        metrics.put("Entornos", envLabel);
-        metrics.put("CPU promedio", String.format("%.1f%%", avgIdleCpu));
-        metrics.put("Desperdicio periodo", String.format("$%,.0f USD", idleWaste));
-        metrics.put("Ahorro anual", String.format("$%,.0f USD", idleWaste * 12));
+        metrics.put(en ? "Affected resources" : "Recursos afectados", String.valueOf(idleRows.size()));
+        metrics.put(en ? "Environments" : "Entornos", envLabel);
+        metrics.put(en ? "Avg CPU" : "CPU promedio", String.format("%.1f%%", avgIdleCpu));
+        metrics.put(en ? "Period waste" : "Desperdicio periodo", String.format("$%,.0f USD", idleWaste));
+        metrics.put(en ? "Annual savings" : "Ahorro anual", String.format("$%,.0f USD", idleWaste * 12));
+
+        String title = en
+                ? String.format("%s in %s running 24/7 at %.1f%% CPU waste $%,.0f USD", serviceLabel, envLabel, avgIdleCpu, idleWaste)
+                : String.format("%s en %s operando 24/7 al %.1f%% CPU desperdician $%,.0f USD", serviceLabel, envLabel, avgIdleCpu, idleWaste);
+        String summary = en
+                ? String.format("Detected %d %s resources in %s averaging %.1f%% CPU running 24/7 without auto-stop.", idleRows.size(), serviceLabel, envLabel, avgIdleCpu)
+                : String.format("Se detectaron %d recursos de %s en %s con CPU promedio de %.1f%% operando 24/7 sin apagado automático.", idleRows.size(), serviceLabel, envLabel, avgIdleCpu);
+        String rootCause = en
+                ? String.format("Inventory and utilization telemetry show oversized %s types in %s billed overnight and weekends without auto-stop.", typesLabel, envLabel)
+                : String.format("El inventario y métricas de utilización muestran tipos %s sobredimensionados en %s facturando madrugadas y fines de semana sin auto-stop.", typesLabel, envLabel);
 
         return new ExecutiveFinding(
                 1,
                 "CRITICO",
-                String.format("%s en %s operando 24/7 al %.1f%% CPU desperdician $%,.0f USD",
-                        serviceLabel, envLabel, avgIdleCpu, idleWaste),
-                String.format(
-                        "Se detectaron %d recursos de %s en %s con CPU promedio de %.1f%% operando 24/7 sin apagado automático.",
-                        idleRows.size(), serviceLabel, envLabel, avgIdleCpu),
-                String.format(
-                        "El inventario y métricas de utilización muestran tipos %s sobredimensionados en %s facturando madrugadas y fines de semana sin auto-stop.",
-                        typesLabel, envLabel),
+                title,
+                summary,
+                rootCause,
                 String.join(" ", recommendations),
                 round2(idleWaste),
                 round2(idleWaste * 12.0),
@@ -714,7 +763,8 @@ public class RadarCorrelationService {
             long anomalousDays,
             List<CorrelatedCloudRow> netRows,
             List<CorrelatedCloudRow> bedrockRows,
-            long totalBedrockTokens) {
+            long totalBedrockTokens,
+            boolean en) {
         List<CorrelatedCloudRow> allRows = new ArrayList<>(netRows.size() + bedrockRows.size());
         allRows.addAll(netRows);
         allRows.addAll(bedrockRows);
@@ -742,21 +792,39 @@ public class RadarCorrelationService {
 
         if (!natRows.isEmpty()) {
             affectedServices.add("NAT Gateway");
-            summaryParts.add(natRows.size() + " enlaces NAT Gateway con alto tráfico saliente");
-            causeParts.add("tráfico saliente hacia servicios AWS pasando por NAT Gateway ($0.045/GB)");
-            recParts.add("Crear Gateway VPC Endpoint gratuito para S3/DynamoDB (`aws ec2 create-vpc-endpoint`).");
+            summaryParts.add(en
+                    ? natRows.size() + " NAT Gateway endpoints with high outbound traffic"
+                    : natRows.size() + " enlaces NAT Gateway con alto tráfico saliente");
+            causeParts.add(en
+                    ? "outbound AWS traffic routed through NAT Gateway ($0.045/GB)"
+                    : "tráfico saliente hacia servicios AWS pasando por NAT Gateway ($0.045/GB)");
+            recParts.add(en
+                    ? "Create a free Gateway VPC Endpoint for S3/DynamoDB (`aws ec2 create-vpc-endpoint`)."
+                    : "Crear Gateway VPC Endpoint gratuito para S3/DynamoDB (`aws ec2 create-vpc-endpoint`).");
         }
         if (!lambdaRows.isEmpty()) {
             affectedServices.add("AWS Lambda");
-            summaryParts.add(lambdaRows.size() + " funciones Lambda con alta tasa de error");
-            causeParts.add("tormentas de reintentos y errores repetitivos en ejecuciones Lambda");
-            recParts.add("Configurar Dead Letter Queue (SQS DLQ), limitar `MaximumRetryAttempts=1` (`aws lambda put-function-event-invoke-config`) y ajustar memoria/timeout.");
+            summaryParts.add(en
+                    ? lambdaRows.size() + " Lambda functions with high error rates"
+                    : lambdaRows.size() + " funciones Lambda con alta tasa de error");
+            causeParts.add(en
+                    ? "retry storms and recurring invocation failures in Lambda"
+                    : "tormentas de reintentos y errores repetitivos en ejecuciones Lambda");
+            recParts.add(en
+                    ? "Configure a Dead Letter Queue (SQS DLQ), set `MaximumRetryAttempts=1` (`aws lambda put-function-event-invoke-config`), and tune memory/timeouts."
+                    : "Configurar Dead Letter Queue (SQS DLQ), limitar `MaximumRetryAttempts=1` (`aws lambda put-function-event-invoke-config`) y ajustar memoria/timeout.");
         }
         if (!cwRows.isEmpty()) {
             affectedServices.add("CloudWatch");
-            summaryParts.add(cwRows.size() + " grupos CloudWatch Logs sin política de retención");
-            causeParts.add("ingesta masiva de logs en nivel DEBUG sin expiración configurada");
-            recParts.add("Fijar retención de 14 días en CloudWatch Logs (`aws logs put-retention-policy`) y cambiar nivel de log a INFO/WARN.");
+            summaryParts.add(en
+                    ? cwRows.size() + " CloudWatch Log groups without a retention policy"
+                    : cwRows.size() + " grupos CloudWatch Logs sin política de retención");
+            causeParts.add(en
+                    ? "high-volume DEBUG log ingestion with never-expire retention"
+                    : "ingesta masiva de logs en nivel DEBUG sin expiración configurada");
+            recParts.add(en
+                    ? "Set a 14-day retention policy on CloudWatch Logs (`aws logs put-retention-policy`) and switch log level to INFO/WARN."
+                    : "Fijar retención de 14 días en CloudWatch Logs (`aws logs put-retention-policy`) y cambiar nivel de log a INFO/WARN.");
         }
         if (!brRows.isEmpty()) {
             affectedServices.add("Amazon Bedrock");
@@ -766,24 +834,41 @@ public class RadarCorrelationService {
                     .distinct()
                     .limit(2)
                     .toList();
-            String modelsLabel = models.isEmpty() ? "modelos premium" : String.join(", ", models);
-            summaryParts.add(String.format("%,d tokens consumidos en Amazon Bedrock", totalBedrockTokens));
-            causeParts.add("consumo intensivo en " + modelsLabel + " sin caché ni enrutamiento");
-            recParts.add("Habilitar Model Routing hacia Claude 3.5 Haiku / Amazon Nova Lite para tareas simples y activar Prompt Caching en Bedrock.");
+            String modelsLabel = models.isEmpty()
+                    ? (en ? "premium models" : "modelos premium")
+                    : String.join(", ", models);
+            summaryParts.add(en
+                    ? String.format("%,d tokens consumed on Amazon Bedrock", totalBedrockTokens)
+                    : String.format("%,d tokens consumidos en Amazon Bedrock", totalBedrockTokens));
+            causeParts.add(en
+                    ? "heavy token usage on " + modelsLabel + " without caching or model routing"
+                    : "consumo intensivo en " + modelsLabel + " sin caché ni enrutamiento");
+            recParts.add(en
+                    ? "Enable Model Routing to Claude 3.5 Haiku / Amazon Nova Lite for simple tasks and turn on Bedrock Prompt Caching."
+                    : "Habilitar Model Routing hacia Claude 3.5 Haiku / Amazon Nova Lite para tareas simples y activar Prompt Caching en Bedrock.");
         }
         if (!curRows.isEmpty()) {
             affectedServices.add("AWS Billing CUR");
-            summaryParts.add(curRows.size() + " líneas de facturación CUR con desviación de consumo");
-            causeParts.add("picos de transferencia o cargos consolidados anómalos detectados en el CUR");
-            recParts.add("Activar Cost Allocation Tags y alertas tempranas en AWS Budgets sobre las cuentas con desviación.");
+            summaryParts.add(en
+                    ? curRows.size() + " CUR billing lines with abnormal spend spikes"
+                    : curRows.size() + " líneas de facturación CUR con desviación de consumo");
+            causeParts.add(en
+                    ? "anomalous transfer or consolidated usage spikes flagged in CUR"
+                    : "picos de transferencia o cargos consolidados anómalos detectados en el CUR");
+            recParts.add(en
+                    ? "Enforce Cost Allocation Tags and configure early AWS Budgets alerts on spiking accounts."
+                    : "Activar Cost Allocation Tags y alertas tempranas en AWS Budgets sobre las cuentas con desviación.");
         }
 
-        String servicesText = joinNatural(affectedServices);
-        String summaryText = String.format(
-                "Se identificaron %s%s.",
-                anomalousDays > 0 ? anomalousDays + " días anómalos y " : "",
-                joinNatural(summaryParts));
-        String rootCauseText = "Causas detectadas: " + joinNatural(causeParts) + ".";
+        String servicesText = joinNatural(affectedServices, en);
+        String summaryText = en
+                ? String.format("Identified %s%s.",
+                        anomalousDays > 0 ? anomalousDays + " anomalous days and " : "",
+                        joinNatural(summaryParts, true))
+                : String.format("Se identificaron %s%s.",
+                        anomalousDays > 0 ? anomalousDays + " días anómalos y " : "",
+                        joinNatural(summaryParts, false));
+        String rootCauseText = (en ? "Detected root causes: " : "Causas detectadas: ") + joinNatural(causeParts, en) + ".";
         String recText = String.join(" ", recParts);
 
         List<String> sqlServices = allRows.stream()
@@ -804,18 +889,22 @@ public class RadarCorrelationService {
 
         Map<String, String> metrics = new LinkedHashMap<>();
         if (anomalousDays > 0) {
-            metrics.put("Días anómalos", String.valueOf(anomalousDays));
+            metrics.put(en ? "Anomalous days" : "Días anómalos", String.valueOf(anomalousDays));
         }
-        metrics.put("Recursos afectados", String.valueOf(allRows.size()));
+        metrics.put(en ? "Affected resources" : "Recursos afectados", String.valueOf(allRows.size()));
         if (!brRows.isEmpty() && totalBedrockTokens > 0) {
-            metrics.put("Tokens Bedrock", String.format("%,d", totalBedrockTokens));
+            metrics.put(en ? "Bedrock tokens" : "Tokens Bedrock", String.format("%,d", totalBedrockTokens));
         }
-        metrics.put("Fuga estimada", String.format("$%,.0f USD", combinedAnomalyWaste));
+        metrics.put(en ? "Estimated leak" : "Fuga estimada", String.format("$%,.0f USD", combinedAnomalyWaste));
+
+        String title = en
+                ? String.format("Anomalies in %s cause $%,.0f USD in cloud waste", servicesText, combinedAnomalyWaste)
+                : String.format("Anomalías en %s generan $%,.0f USD de fuga", servicesText, combinedAnomalyWaste);
 
         return new ExecutiveFinding(
                 2,
                 "ALTO",
-                String.format("Anomalías en %s generan $%,.0f USD de fuga", servicesText, combinedAnomalyWaste),
+                title,
                 summaryText,
                 rootCauseText,
                 recText,
@@ -831,7 +920,8 @@ public class RadarCorrelationService {
             RadarKpis kpis,
             double zombieWaste,
             List<CorrelatedCloudRow> zombieRows,
-            WorkspaceState state) {
+            WorkspaceState state,
+            boolean en) {
         List<CorrelatedCloudRow> ebsRows = zombieRows.stream()
                 .filter(r -> r.service().toLowerCase(Locale.ROOT).contains("ebs"))
                 .toList();
@@ -851,55 +941,66 @@ public class RadarCorrelationService {
 
         if (!ebsRows.isEmpty()) {
             sourcesCrossed.add("Amazon EBS");
-            titleParts.add("volúmenes EBS huérfanos");
-            summaryParts.add(ebsRows.size() + " volúmenes EBS unattached");
-            causeParts.add("volúmenes EBS conservados tras terminar instancias EC2");
-            recParts.add("Tomar snapshot de respaldo y eliminar volúmenes EBS `available` (`aws ec2 delete-volume`), migrando discos activos a `gp3`.");
+            titleParts.add(en ? "orphan EBS volumes" : "volúmenes EBS huérfanos");
+            summaryParts.add(ebsRows.size() + (en ? " unattached EBS volumes" : " volúmenes EBS unattached"));
+            causeParts.add(en ? "EBS volumes retained after EC2 termination" : "volúmenes EBS conservados tras terminar instancias EC2");
+            recParts.add(en
+                    ? "Take a snapshot and delete `available` EBS volumes (`aws ec2 delete-volume`), migrating active disks to `gp3`."
+                    : "Tomar snapshot de respaldo y eliminar volúmenes EBS `available` (`aws ec2 delete-volume`), migrando discos activos a `gp3`.");
         }
         if (!elbRows.isEmpty()) {
             sourcesCrossed.add("ELB & EIP");
-            titleParts.add("balanceadores ELB sin tráfico");
-            summaryParts.add(elbRows.size() + " balanceadores ELB/EIP ociosos");
-            causeParts.add("balanceadores con cero requests o direcciones IP elásticas sin asociar");
-            recParts.add("Eliminar balanceadores sin targets activos y liberar Elastic IPs sin asociación (`aws ec2 describe-addresses`).");
+            titleParts.add(en ? "idle ELB load balancers" : "balanceadores ELB sin tráfico");
+            summaryParts.add(elbRows.size() + (en ? " idle ELB/EIP resources" : " balanceadores ELB/EIP ociosos"));
+            causeParts.add(en ? "load balancers with zero requests or unassociated Elastic IPs" : "balanceadores con cero requests o direcciones IP elásticas sin asociar");
+            recParts.add(en
+                    ? "Remove load balancers without active targets and release unassociated Elastic IPs (`aws ec2 describe-addresses`)."
+                    : "Eliminar balanceadores sin targets activos y liberar Elastic IPs sin asociación (`aws ec2 describe-addresses`).");
         }
         if (!s3Rows.isEmpty()) {
             sourcesCrossed.add("Amazon S3");
-            titleParts.add("buckets S3 sin Lifecycle");
-            summaryParts.add(s3Rows.size() + " buckets S3 en clase Standard sin transición");
-            causeParts.add("datos fríos almacenados en S3 Standard sin reglas de ciclo de vida");
-            recParts.add("Activar S3 Intelligent-Tiering o políticas Lifecycle hacia Standard-IA/Glacier (`aws s3api put-bucket-lifecycle-configuration`).");
+            titleParts.add(en ? "S3 buckets without Lifecycle" : "buckets S3 sin Lifecycle");
+            summaryParts.add(s3Rows.size() + (en ? " S3 Standard buckets without tier transition" : " buckets S3 en clase Standard sin transición"));
+            causeParts.add(en ? "cold data kept in S3 Standard with no lifecycle rules" : "datos fríos almacenados en S3 Standard sin reglas de ciclo de vida");
+            recParts.add(en
+                    ? "Enable S3 Intelligent-Tiering or Lifecycle rules toward Standard-IA/Glacier (`aws s3api put-bucket-lifecycle-configuration`)."
+                    : "Activar S3 Intelligent-Tiering o políticas Lifecycle hacia Standard-IA/Glacier (`aws s3api put-bucket-lifecycle-configuration`).");
         }
         if (hasUntagged) {
             if (state.aggregates.containsKey(DataSourceType.CLOUD_BILLING_CUR)) {
                 sourcesCrossed.add("AWS Billing CUR");
             }
-            summaryParts.add(String.format("$%,.0f USD sin etiqueta Owner", kpis.untaggedSpendUsd()));
-            causeParts.add("aprovisionamiento sin etiquetas obligatorias Owner/CostCenter");
-            recParts.add("Exigir tag `Owner` mediante AWS Organizations Tag Policies o AWS Config (`aws resourcegroupstaggingapi get-resources`).");
+            summaryParts.add(String.format(en ? "$%,.0f USD missing Owner tag" : "$%,.0f USD sin etiqueta Owner", kpis.untaggedSpendUsd()));
+            causeParts.add(en ? "provisioning without mandatory Owner/CostCenter tags" : "aprovisionamiento sin etiquetas obligatorias Owner/CostCenter");
+            recParts.add(en
+                    ? "Enforce the `Owner` tag via AWS Organizations Tag Policies or AWS Config (`aws resourcegroupstaggingapi get-resources`)."
+                    : "Exigir tag `Owner` mediante AWS Organizations Tag Policies o AWS Config (`aws resourcegroupstaggingapi get-resources`).");
         }
 
         if (sourcesCrossed.isEmpty()) {
-            sourcesCrossed.add("Recursos Cloud");
+            sourcesCrossed.add(en ? "Cloud Resources" : "Recursos Cloud");
         }
 
         String title;
         if (!titleParts.isEmpty() && hasUntagged) {
-            String cap = capitalizeFirst(joinNatural(titleParts));
-            title = String.format("%s y $%,.0f USD sin etiqueta Owner desperdician $%,.0f USD",
-                    cap, kpis.untaggedSpendUsd(), zombieWaste);
+            String cap = capitalizeFirst(joinNatural(titleParts, en));
+            title = en
+                    ? String.format("%s and $%,.0f USD untagged spend waste $%,.0f USD", cap, kpis.untaggedSpendUsd(), zombieWaste)
+                    : String.format("%s y $%,.0f USD sin etiqueta Owner desperdician $%,.0f USD", cap, kpis.untaggedSpendUsd(), zombieWaste);
         } else if (!titleParts.isEmpty()) {
-            title = String.format("%s desperdician $%,.0f USD",
-                    capitalizeFirst(joinNatural(titleParts)), zombieWaste);
+            title = en
+                    ? String.format("%s waste $%,.0f USD", capitalizeFirst(joinNatural(titleParts, true)), zombieWaste)
+                    : String.format("%s desperdician $%,.0f USD", capitalizeFirst(joinNatural(titleParts, false)), zombieWaste);
         } else {
-            title = String.format("Gasto sin etiqueta Owner ($%,.0f USD) genera $%,.0f USD de riesgo FinOps",
-                    kpis.untaggedSpendUsd(), zombieWaste);
+            title = en
+                    ? String.format("Untagged spend ($%,.0f USD) creates $%,.0f USD FinOps governance risk", kpis.untaggedSpendUsd(), zombieWaste)
+                    : String.format("Gasto sin etiqueta Owner ($%,.0f USD) genera $%,.0f USD de riesgo FinOps", kpis.untaggedSpendUsd(), zombieWaste);
         }
 
-        String executiveSummary = String.format(
-                "Se detectaron %s, acumulando $%,.0f USD de desperdicio en el periodo.",
-                joinNatural(summaryParts), zombieWaste);
-        String rootCause = "Causas detectadas: " + joinNatural(causeParts) + ".";
+        String executiveSummary = en
+                ? String.format("Detected %s, totaling $%,.0f USD in period waste.", joinNatural(summaryParts, true), zombieWaste)
+                : String.format("Se detectaron %s, acumulando $%,.0f USD de desperdicio en el periodo.", joinNatural(summaryParts, false), zombieWaste);
+        String rootCause = (en ? "Detected root causes: " : "Causas detectadas: ") + joinNatural(causeParts, en) + ".";
         String recommendation = String.join(" ", recParts);
 
         List<String> whereClauses = new ArrayList<>();
@@ -927,12 +1028,12 @@ public class RadarCorrelationService {
                 ORDER BY desperdicio_usd DESC;""", whereSql);
 
         Map<String, String> metrics = new LinkedHashMap<>();
-        metrics.put("Recursos detectados", String.valueOf(zombieRows.size()));
+        metrics.put(en ? "Detected resources" : "Recursos detectados", String.valueOf(zombieRows.size()));
         if (hasUntagged) {
-            metrics.put("Gasto sin etiqueta", String.format("$%,.0f USD", kpis.untaggedSpendUsd()));
+            metrics.put(en ? "Untagged spend" : "Gasto sin etiqueta", String.format("$%,.0f USD", kpis.untaggedSpendUsd()));
         }
-        metrics.put("Desperdicio periodo", String.format("$%,.0f USD", zombieWaste));
-        metrics.put("Fuentes cruzadas", String.valueOf(state.aggregates.size()));
+        metrics.put(en ? "Period waste" : "Desperdicio periodo", String.format("$%,.0f USD", zombieWaste));
+        metrics.put(en ? "Correlated sources" : "Fuentes cruzadas", String.valueOf(state.aggregates.size()));
 
         return new ExecutiveFinding(
                 3,
@@ -949,17 +1050,18 @@ public class RadarCorrelationService {
                 metrics);
     }
 
-    private static String joinNatural(List<String> items) {
+    private static String joinNatural(List<String> items, boolean en) {
         if (items == null || items.isEmpty()) {
             return "";
         }
         if (items.size() == 1) {
             return items.get(0);
         }
+        String conj = en ? " and " : " y ";
         if (items.size() == 2) {
-            return items.get(0) + " y " + items.get(1);
+            return items.get(0) + conj + items.get(1);
         }
-        return String.join(", ", items.subList(0, items.size() - 1)) + " y " + items.get(items.size() - 1);
+        return String.join(", ", items.subList(0, items.size() - 1)) + conj + items.get(items.size() - 1);
     }
 
     private static String capitalizeFirst(String value) {

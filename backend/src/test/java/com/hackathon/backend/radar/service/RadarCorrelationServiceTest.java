@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hackathon.backend.config.AwsRadarProperties;
 import com.hackathon.backend.config.AwsS3Properties;
+import com.hackathon.backend.radar.dto.CorrelatedCloudRow;
 import com.hackathon.backend.radar.dto.DailySpendPoint;
 import com.hackathon.backend.radar.dto.RadarAnalysisResponse;
 import com.hackathon.backend.radar.model.DataSourceType;
@@ -192,5 +193,16 @@ class RadarCorrelationServiceTest {
                 }
             }
         }
+
+        RadarAnalysisResponse englishRes = service.analyze("freelancer-01-critico", "en");
+        assertThat(englishRes.topFindings())
+                .isNotEmpty()
+                .allSatisfy(f -> assertThat(f.executiveSummary().toLowerCase())
+                        .containsPattern("detected|identified")
+                        .doesNotContain("se detectaron", "se identificaron"));
+        assertThat(englishRes.correlatedRows().stream().filter(CorrelatedCloudRow::anomalous).toList())
+                .isNotEmpty()
+                .allSatisfy(r -> assertThat(r.anomalyReason().toLowerCase())
+                        .doesNotContain("sin tag owner", "recurso huérfano", "entorno "));
     }
 }

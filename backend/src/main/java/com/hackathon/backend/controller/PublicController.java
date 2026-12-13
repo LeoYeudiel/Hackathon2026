@@ -1,7 +1,9 @@
 package com.hackathon.backend.controller;
 
+import com.hackathon.backend.dto.ExchangeRatesResponse;
 import com.hackathon.backend.dto.RegisterUserRequest;
 import com.hackathon.backend.dto.UserResponse;
+import com.hackathon.backend.service.ExchangeRateService;
 import com.hackathon.backend.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -24,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicController {
 
     private final UserService userService;
+    private final ExchangeRateService exchangeRateService;
 
-    public PublicController(UserService userService) {
+    public PublicController(UserService userService, ExchangeRateService exchangeRateService) {
         this.userService = userService;
+        this.exchangeRateService = exchangeRateService;
     }
 
     @GetMapping("/ping")
@@ -36,6 +40,12 @@ public class PublicController {
                 "status", "UP",
                 "service", "hackathon-backend",
                 "timestamp", Instant.now().toString());
+    }
+
+    @GetMapping("/exchange-rates")
+    @Operation(summary = "Obtener tipo de cambio vigente desde USD hacia EUR y MXN")
+    public ExchangeRatesResponse exchangeRates() {
+        return exchangeRateService.getCurrentRates();
     }
 
     @PostMapping("/register")

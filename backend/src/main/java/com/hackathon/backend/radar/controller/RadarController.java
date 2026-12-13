@@ -88,10 +88,12 @@ public class RadarController {
     public RadarAnalysisResponse loadDemoAndAnalyze(
             @RequestBody(required = false) LoadDemoRequest request,
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
+            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
         return correlationService.loadDemoAndAnalyze(
                 resolveWorkspaceId(jwt, workspaceHeader),
-                request != null ? request.sources() : null);
+                request != null ? request.sources() : null,
+                resolveLanguage(acceptLanguage));
     }
 
     @GetMapping("/demo/download/{sourceType}")
@@ -108,11 +110,14 @@ public class RadarController {
     }
 
     @PostMapping("/analyze")
-    @Operation(summary = "Ejecutar análisis FinOps multi-fuente y generar Top 3 hallazgos ejecutivos")
+    @Operation(summary = "Ejecutar análisis FinOps multi-fuente y generar hallazgos ejecutivos")
     public RadarAnalysisResponse analyze(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader) {
-        return correlationService.analyze(resolveWorkspaceId(jwt, workspaceHeader));
+            @RequestHeader(value = "X-Workspace-Id", required = false) String workspaceHeader,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return correlationService.analyze(
+                resolveWorkspaceId(jwt, workspaceHeader),
+                resolveLanguage(acceptLanguage));
     }
 
     @GetMapping("/analysis/latest")
@@ -166,5 +171,12 @@ public class RadarController {
             return workspaceHeader.trim();
         }
         return "demo-local";
+    }
+
+    private String resolveLanguage(String acceptLanguage) {
+        if (acceptLanguage != null && acceptLanguage.trim().toLowerCase().startsWith("en")) {
+            return "en";
+        }
+        return "es";
     }
 }

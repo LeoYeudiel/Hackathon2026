@@ -42,6 +42,9 @@ public class User {
     @Column(length = 10)
     private String currency = "USD";
 
+    @Column(length = 5)
+    private String language = "es";
+
     @Column(name = "theme_mode", length = 10)
     private String themeMode = "light";
 
@@ -81,6 +84,9 @@ public class User {
         this.updatedAt = now;
         if (this.currency == null || this.currency.isBlank()) {
             this.currency = "USD";
+        }
+        if (this.language == null || this.language.isBlank()) {
+            this.language = "es";
         }
         if (this.themeMode == null || this.themeMode.isBlank()) {
             this.themeMode = "light";
@@ -152,6 +158,14 @@ public class User {
 
     public void setCurrency(String currency) {
         this.currency = currency;
+    }
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
     }
 
     public String getThemeMode() {

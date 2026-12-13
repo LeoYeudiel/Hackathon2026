@@ -3,20 +3,25 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
+import { CurrencyService, SupportedCurrency } from '../../core/services/currency.service';
+import { AppLanguage, I18nService } from '../../core/services/i18n.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { AccentPickerComponent } from '../../shared/components/accent-picker/accent-picker.component';
 import { ThemeToggleComponent } from '../../shared/components/theme-toggle/theme-toggle.component';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, AccentPickerComponent],
+  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, AccentPickerComponent, TranslatePipe],
   templateUrl: './profile.component.html',
 })
 export class ProfileComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly authService = inject(AuthService);
   readonly themeService = inject(ThemeService);
+  readonly currencyService = inject(CurrencyService);
+  readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
 
   readonly savedMessage = signal<string | null>(null);
@@ -48,18 +53,29 @@ export class ProfileComponent implements OnInit {
   constructor() {
     effect(() => {
       const user = this.authService.currentUser();
+      const activeCurrency = this.currencyService.currency();
       if (user) {
         this.form.patchValue(
           {
             fullName: user.fullName,
             phone: user.phone ?? '',
-            currency: user.currency ?? 'USD',
+            currency: activeCurrency,
             bio: user.bio ?? '',
           },
           { emitEvent: false },
         );
       }
     });
+  }
+
+  onCurrencySelect(event: Event): void {
+    const code = (event.target as HTMLSelectElement).value as SupportedCurrency;
+    this.currencyService.setCurrency(code);
+  }
+
+  onLanguageSelect(event: Event): void {
+    const lang = (event.target as HTMLSelectElement).value as AppLanguage;
+    this.i18n.setLanguage(lang);
   }
 
   ngOnInit(): void {
@@ -100,7 +116,7 @@ export class ProfileComponent implements OnInit {
           }
         },
         error: () => {
-          this.saveError.set('No se pudo guardar el perfil en el servidor.');
+          this.saveError.set(this.i18n.t('profile.errSaveServer'));
         },
       });
   }

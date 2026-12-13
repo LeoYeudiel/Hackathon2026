@@ -2,10 +2,10 @@
   <!-- Encabezado -->
   <div class="space-y-1">
     <h2 class="text-xl font-bold tracking-tight text-[#06241b] dark:text-white">
-      Iniciar sesión
+      {{ 'login.title' | t }}
     </h2>
     <p class="text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-      Ingresa tus credenciales para acceder a tu cuenta
+      {{ 'login.subtitle' | t }}
     </p>
   </div>
 
@@ -45,7 +45,7 @@
     <!-- Correo -->
     <div class="space-y-1">
       <label for="login-email" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-        Correo electrónico
+        {{ 'login.email' | t }}
       </label>
       <input
         id="login-email"
@@ -63,9 +63,9 @@
       @if (hasError('email')) {
         <p class="text-xs text-rose-600 dark:text-rose-400">
           @if (form.controls.email.hasError('required')) {
-            El correo electrónico es obligatorio.
+            {{ 'login.emailRequired' | t }}
           } @else {
-            Ingresa un correo electrónico válido.
+            {{ 'login.emailInvalid' | t }}
           }
         </p>
       }
@@ -78,13 +78,13 @@
           for="login-password"
           class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]"
         >
-          Contraseña
+          {{ 'login.password' | t }}
         </label>
         <a
           routerLink="/auth/forgot-password"
           class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
         >
-          ¿Olvidaste tu contraseña?
+          {{ 'login.forgot' | t }}
         </a>
       </div>
 
@@ -126,9 +126,9 @@
       @if (hasError('password')) {
         <p class="text-xs text-rose-600 dark:text-rose-400">
           @if (form.controls.password.hasError('required')) {
-            La contraseña es obligatoria.
+            {{ 'login.passwordRequired' | t }}
           } @else {
-            La contraseña debe tener al menos 6 caracteres.
+            {{ 'login.passwordMin' | t }}
           }
         </p>
       }
@@ -143,7 +143,7 @@
         class="h-4 w-4 rounded border-white/70 bg-white/60 accent-emerald-600 focus:ring-emerald-500 dark:border-white/20 dark:bg-white/10"
       />
       <label for="login-remember" class="ml-2 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-        Mantener sesión iniciada
+        {{ 'login.remember' | t }}
       </label>
     </div>
 
@@ -162,21 +162,21 @@
             d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
           />
         </svg>
-        <span>Iniciando sesión...</span>
+        <span>{{ 'login.submitting' | t }}</span>
       } @else {
-        <span>Iniciar sesión</span>
+        <span>{{ 'login.submit' | t }}</span>
       }
     </button>
   </form>
 
   <!-- Enlace a registro -->
   <div class="glass-inset px-4 py-2.5 text-center text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-    ¿No tienes una cuenta?
+    {{ 'login.noAccount' | t }}
     <a
       routerLink="/auth/register"
       class="font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
     >
-      Regístrate
+      {{ 'login.register' | t }}
     </a>
   </div>
 </div>

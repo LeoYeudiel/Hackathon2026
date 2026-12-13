@@ -1,9 +1,11 @@
 import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { AccentPresetId, ThemeService } from '../../../core/services/theme.service';
+import { TranslatePipe } from '../../pipes/translate.pipe';
 
 @Component({
   selector: 'app-accent-picker',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     @if (mode() === 'compact') {
       <div class="relative">
@@ -41,9 +43,9 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
           >
             <div class="flex items-center justify-between">
               <div>
-                <p class="text-xs font-bold text-[#06241b] dark:text-white">Color de acento</p>
+                <p class="text-xs font-bold text-[#06241b] dark:text-white">{{ 'accent.title' | t }}</p>
                 <p class="text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
-                  Personaliza la paleta Glassmorphism
+                  {{ 'accent.subtitle' | t }}
                 </p>
               </div>
               <button
@@ -51,7 +53,7 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
                 (click)="reset()"
                 class="rounded-lg px-2 py-1 text-[11px] font-semibold text-accent-700 hover:bg-accent-500/10 dark:text-accent-300"
               >
-                Restablecer
+                {{ 'accent.reset' | t }}
               </button>
             </div>
 
@@ -79,7 +81,7 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
 
             <div class="glass-inset flex items-center justify-between gap-2 px-3 py-2">
               <label for="compact-custom-accent" class="text-[11px] font-semibold text-[#163a2e] dark:text-[#cce5da]">
-                Personalizado
+                {{ 'accent.custom' | t }}
               </label>
               <div class="flex items-center gap-2">
                 <span class="font-mono text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
@@ -102,10 +104,10 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
         <div class="flex items-start justify-between gap-3">
           <div>
             <h3 class="text-sm font-bold text-[#06241b] dark:text-white">
-              Color de acento Glassmorphism
+              {{ 'accent.fullTitle' | t }}
             </h3>
             <p class="mt-0.5 text-xs text-[#355c4d] dark:text-[#9ec5b6]">
-              Actualiza botones, barras laterales, tarjetas y gráficas FinOps al instante.
+              {{ 'accent.fullSubtitle' | t }}
             </p>
           </div>
           <button
@@ -113,7 +115,7 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
             (click)="reset()"
             class="glass-inset shrink-0 px-2.5 py-1 text-[11px] font-semibold text-accent-700 hover:border-accent-500/50 dark:text-accent-300"
           >
-            Restablecer
+            {{ 'accent.reset' | t }}
           </button>
         </div>
 
@@ -160,10 +162,10 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
             />
             <div>
               <label for="full-custom-accent-hex" class="block text-xs font-semibold text-[#06241b] dark:text-white">
-                Color personalizado (HEX)
+                {{ 'accent.customHex' | t }}
               </label>
               <span class="text-[11px] text-[#355c4d] dark:text-[#9ec5b6]">
-                Aplica cualquier tono manteniendo contraste claro/oscuro
+                {{ 'accent.customHexDesc' | t }}
               </span>
             </div>
           </div>
@@ -182,10 +184,10 @@ import { AccentPresetId, ThemeService } from '../../../core/services/theme.servi
         <!-- Vista previa en vivo -->
         <div class="flex items-center justify-between rounded-xl border border-accent-500/30 bg-accent-500/10 px-3 py-2 text-xs">
           <span class="font-medium text-[#163a2e] dark:text-[#e1f4ec]">
-            Vista previa activa: <strong class="text-accent-700 dark:text-accent-300">{{ activeLabel() }}</strong>
+            {{ 'accent.activePreview' | t }} <strong class="text-accent-700 dark:text-accent-300">{{ activeLabel() }}</strong>
           </span>
           <span class="rounded-lg bg-accent-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
-            Botón FinOps
+            {{ 'accent.previewBtn' | t }}
           </span>
         </div>
       </section>

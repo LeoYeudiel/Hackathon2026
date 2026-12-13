@@ -2,16 +2,19 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ManagedUser, UserRole } from './models/user.model';
 import { UsersService } from './services/users.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-users',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   templateUrl: './users.component.html',
 })
 export class UsersComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly usersService = inject(UsersService);
+  private readonly i18n = inject(I18nService);
 
   readonly searchTerm = signal('');
   readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
@@ -145,18 +148,18 @@ export class UsersComponent implements OnInit {
     if (current) {
       this.usersService.updateUser(current.id, payload).subscribe({
         next: (updated) => {
-          this.showFeedback(`Usuario "${updated.fullName}" actualizado en base de datos.`);
+          this.showFeedback(this.i18n.t('users.fbUpdated', { name: updated.fullName }));
           this.closeModal();
         },
-        error: (err) => this.handleApiError(err, 'No se pudo actualizar el usuario.'),
+        error: (err) => this.handleApiError(err, this.i18n.t('users.errUpdate')),
       });
     } else {
       this.usersService.createUser(payload).subscribe({
         next: (created) => {
-          this.showFeedback(`Usuario "${created.fullName}" guardado en base de datos.`);
+          this.showFeedback(this.i18n.t('users.fbCreated', { name: created.fullName }));
           this.closeModal();
         },
-        error: (err) => this.handleApiError(err, 'No se pudo crear el usuario.'),
+        error: (err) => this.handleApiError(err, this.i18n.t('users.errCreate')),
       });
     }
   }
@@ -165,10 +168,14 @@ export class UsersComponent implements OnInit {
     this.errorMessage.set(null);
     this.usersService.toggleStatus(user).subscribe({
       next: (updated) => {
-        const stateLabel = updated.active ? 'habilitado' : 'deshabilitado';
-        this.showFeedback(`Usuario "${updated.fullName}" ${stateLabel} en base de datos.`);
+        const stateLabel = (
+          updated.active ? this.i18n.t('users.statusEnabled') : this.i18n.t('users.statusDisabled')
+        ).toLowerCase();
+        this.showFeedback(
+          this.i18n.t('users.fbStatusChanged', { name: updated.fullName, state: stateLabel }),
+        );
       },
-      error: (err) => this.handleApiError(err, 'No se pudo cambiar el estado del usuario.'),
+      error: (err) => this.handleApiError(err, this.i18n.t('users.errStatus')),
     });
   }
 
@@ -189,11 +196,11 @@ export class UsersComponent implements OnInit {
     this.usersService.deleteUser(target.id).subscribe({
       next: () => {
         this.deletingUser.set(null);
-        this.showFeedback(`Usuario "${target.fullName}" eliminado de la base de datos.`);
+        this.showFeedback(this.i18n.t('users.fbDeleted', { name: target.fullName }));
       },
       error: (err) => {
         this.deletingUser.set(null);
-        this.handleApiError(err, 'No se pudo eliminar el usuario.');
+        this.handleApiError(err, this.i18n.t('users.errDelete'));
       },
     });
   }
@@ -201,11 +208,11 @@ export class UsersComponent implements OnInit {
   exportExcel(): void {
     const list = this.filteredUsers();
     if (list.length === 0) {
-      this.showFeedback('No hay usuarios visibles para exportar.');
+      this.showFeedback(this.i18n.t('users.fbNoExport'));
       return;
     }
     this.usersService.exportToExcel(list);
-    this.showFeedback(`Se exportaron ${list.length} usuarios a Excel (.xlsx).`);
+    this.showFeedback(this.i18n.t('users.fbExported', { count: list.length }));
   }
 
   getInitials(name: string): string {

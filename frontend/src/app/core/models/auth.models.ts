@@ -49,6 +49,7 @@ export interface AuthUserProfile {
   phone: string;
   bio: string;
   currency: 'MXN' | 'USD' | 'EUR';
+  language?: 'es' | 'en';
   memberSince: string;
 }
 

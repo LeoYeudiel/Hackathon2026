@@ -2,10 +2,10 @@
   <!-- Bloque título -->
   <div class="glass-card p-4 lg:col-span-8 flex flex-col justify-center">
     <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#06241b] dark:text-white">
-      Gestión de Usuarios
+      {{ 'users.title' | t }}
     </h1>
     <p class="mt-0.5 text-xs sm:text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-      Crea, edita, habilita, deshabilita, elimina y exporta el directorio de usuarios en Excel.
+      {{ 'users.subtitle' | t }}
     </p>
     @if (usersService.syncNotice(); as notice) {
       <p class="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
@@ -22,7 +22,7 @@
       [disabled]="usersService.isLoading()"
       class="glass-inset inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#06241b] hover:border-emerald-500/50 hover:text-emerald-700 disabled:opacity-60 dark:text-[#f0fdf7] dark:hover:text-emerald-300"
     >
-      <span>{{ usersService.isLoading() ? 'Cargando...' : 'Actualizar' }}</span>
+      <span>{{ usersService.isLoading() ? ('common.loading' | t) : ('users.refresh' | t) }}</span>
     </button>
 
     <button
@@ -47,7 +47,7 @@
         <path d="M14 13h2" />
         <path d="M14 17h2" />
       </svg>
-      <span>Exportar Excel</span>
+      <span>{{ 'users.exportExcel' | t }}</span>
     </button>
 
     <button
@@ -58,7 +58,7 @@
       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
       </svg>
-      <span>Nuevo usuario</span>
+      <span>{{ 'users.newUser' | t }}</span>
     </button>
   </div>
 
@@ -111,38 +111,38 @@
   <div class="lg:col-span-12 grid grid-cols-2 gap-3.5 xl:grid-cols-4">
     <div class="glass-card-forest p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-200/85">
-        Total usuarios
+        {{ 'users.kpiTotal' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">{{ totalCount() }}</p>
-      <p class="mt-0.5 text-xs text-emerald-100/80">Registrados en plataforma</p>
+      <p class="mt-0.5 text-xs text-emerald-100/80">{{ 'users.kpiTotalDesc' | t }}</p>
     </div>
 
     <div class="glass-card-primary p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">
-        Habilitados
+        {{ 'users.kpiEnabled' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-white">
         {{ activeCount() }}
       </p>
-      <p class="mt-0.5 text-xs text-emerald-50/90">Con acceso activo</p>
+      <p class="mt-0.5 text-xs text-emerald-50/90">{{ 'users.kpiEnabledDesc' | t }}</p>
     </div>
 
     <div class="glass-card-sage p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-[#345032] dark:text-[#aecba9]">
-        Deshabilitados
+        {{ 'users.kpiDisabled' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-400">
         {{ inactiveCount() }}
       </p>
-      <p class="mt-0.5 text-xs text-[#345032] dark:text-[#aecba9]">Acceso suspendido</p>
+      <p class="mt-0.5 text-xs text-[#345032] dark:text-[#aecba9]">{{ 'users.kpiDisabledDesc' | t }}</p>
     </div>
 
     <div class="glass-card-teal p-4">
       <p class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-        Administradores
+        {{ 'users.kpiAdmins' | t }}
       </p>
       <p class="mt-1.5 text-2xl sm:text-3xl font-bold text-[#06241b] dark:text-white">{{ adminCount() }}</p>
-      <p class="mt-0.5 text-xs text-[#28504e] dark:text-[#a2cdcb]">Con permisos elevados</p>
+      <p class="mt-0.5 text-xs text-[#28504e] dark:text-[#a2cdcb]">{{ 'users.kpiAdminsDesc' | t }}</p>
     </div>
   </div>
 
@@ -165,7 +165,7 @@
           type="search"
           [value]="searchTerm()"
           (input)="onSearchChange($event)"
-          placeholder="Buscar por nombre, correo o teléfono..."
+          [placeholder]="'users.searchPlaceholder' | t"
           class="glass-input block w-full py-2 pl-9 pr-3 text-sm"
         />
       </div>
@@ -174,21 +174,21 @@
         <select
           [value]="statusFilter()"
           (change)="onStatusFilterChange($event)"
-          aria-label="Filtrar por estado"
+          aria-label="Filter by status"
           class="glass-input px-3 py-2 text-xs sm:text-sm"
         >
-          <option value="all">Todos los estados</option>
-          <option value="active">Habilitados</option>
-          <option value="inactive">Deshabilitados</option>
+          <option value="all">{{ 'users.allStatuses' | t }}</option>
+          <option value="active">{{ 'users.active' | t }}</option>
+          <option value="inactive">{{ 'users.inactive' | t }}</option>
         </select>
 
         <select
           [value]="roleFilter()"
           (change)="onRoleFilterChange($event)"
-          aria-label="Filtrar por rol"
+          aria-label="Filter by role"
           class="glass-input px-3 py-2 text-xs sm:text-sm"
         >
-          <option value="all">Todos los roles</option>
+          <option value="all">{{ 'users.allRoles' | t }}</option>
           <option value="ADMIN">ADMIN</option>
           <option value="USER">USER</option>
         </select>
@@ -200,12 +200,12 @@
       <table class="w-full min-w-[780px] text-left text-sm">
         <thead class="border-b border-white/50 bg-white/40 text-[11px] font-semibold uppercase tracking-wider text-[#2b5243] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#9ec5b6]">
           <tr>
-            <th class="px-4 py-3">Usuario</th>
-            <th class="px-3.5 py-3">Rol</th>
-            <th class="px-3.5 py-3">Teléfono</th>
-            <th class="px-3.5 py-3">Estado</th>
-            <th class="px-3.5 py-3">Registro</th>
-            <th class="px-4 py-3 text-right">Acciones</th>
+            <th class="px-4 py-3">{{ 'users.colUser' | t }}</th>
+            <th class="px-3.5 py-3">{{ 'users.colRole' | t }}</th>
+            <th class="px-3.5 py-3">{{ 'users.colPhone' | t }}</th>
+            <th class="px-3.5 py-3">{{ 'users.colStatus' | t }}</th>
+            <th class="px-3.5 py-3">{{ 'users.colCreated' | t }}</th>
+            <th class="px-4 py-3 text-right">{{ 'common.actions' | t }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/40 dark:divide-white/10">
@@ -262,7 +262,7 @@
                     class="h-1.5 w-1.5 rounded-full"
                     [class]="user.active ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-rose-500'"
                   ></span>
-                  {{ user.active ? 'Habilitado' : 'Deshabilitado' }}
+                  {{ user.active ? ('users.statusEnabled' | t) : ('users.statusDisabled' | t) }}
                 </span>
               </td>
 
@@ -275,7 +275,7 @@
                   <button
                     type="button"
                     (click)="toggleUserStatus(user)"
-                    [title]="user.active ? 'Deshabilitar usuario' : 'Habilitar usuario'"
+                    [title]="user.active ? ('users.actionDisable' | t) : ('users.actionEnable' | t)"
                     class="rounded-lg border px-2.5 py-1 text-xs font-semibold backdrop-blur-sm transition-colors"
                     [class]="
                       user.active
@@ -283,7 +283,7 @@
                         : 'border-emerald-300/70 bg-emerald-100/60 text-emerald-900 hover:bg-emerald-200/70 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
                     "
                   >
-                    {{ user.active ? 'Deshabilitar' : 'Habilitar' }}
+                    {{ user.active ? ('users.actionDisable' | t) : ('users.actionEnable' | t) }}
                   </button>
 
                   <button
@@ -316,7 +316,7 @@
           } @empty {
             <tr>
               <td colspan="6" class="px-4 py-8 text-center text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-                No se encontraron usuarios que coincidan con los filtros actuales.
+                {{ 'users.emptyRows' | t }}
               </td>
             </tr>
           }
@@ -336,7 +336,7 @@
     <div class="glass-modal w-full max-w-lg p-5 sm:p-6">
       <div class="flex items-center justify-between border-b border-white/50 pb-3.5 dark:border-white/10">
         <h2 class="text-lg font-bold text-[#06241b] dark:text-white">
-          {{ editingUser() ? 'Editar usuario' : 'Nuevo usuario' }}
+          {{ editingUser() ? ('users.modalEditTitle' | t) : ('users.modalCreateTitle' | t) }}
         </h2>
         <button
           type="button"
@@ -353,23 +353,23 @@
       <form [formGroup]="userForm" (ngSubmit)="saveUser()" novalidate class="mt-4 space-y-3.5">
         <div class="space-y-1">
           <label for="user-fullname" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-            Nombre completo
+            {{ 'users.fieldFullName' | t }}
           </label>
           <input
             id="user-fullname"
             type="text"
             formControlName="fullName"
-            placeholder="Ej. Ana Sofía López"
+            [placeholder]="'users.fieldFullNamePlaceholder' | t"
             class="glass-input block w-full px-3.5 py-2 text-sm"
           />
           @if (hasFieldError('fullName')) {
-            <p class="text-xs text-rose-600 dark:text-rose-400">Ingresa un nombre válido (mín. 2 caracteres).</p>
+            <p class="text-xs text-rose-600 dark:text-rose-400">{{ 'users.errFullName' | t }}</p>
           }
         </div>
 
         <div class="space-y-1">
           <label for="user-email" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-            Correo electrónico
+            {{ 'users.fieldEmail' | t }}
           </label>
           <input
             id="user-email"
@@ -379,14 +379,14 @@
             class="glass-input block w-full px-3.5 py-2 text-sm"
           />
           @if (hasFieldError('email')) {
-            <p class="text-xs text-rose-600 dark:text-rose-400">Ingresa un correo electrónico válido.</p>
+            <p class="text-xs text-rose-600 dark:text-rose-400">{{ 'users.errEmail' | t }}</p>
           }
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="space-y-1">
             <label for="user-role" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Rol
+              {{ 'users.fieldRole' | t }}
             </label>
             <select
               id="user-role"
@@ -400,7 +400,7 @@
 
           <div class="space-y-1">
             <label for="user-phone" class="block text-xs font-semibold text-[#163a2e] dark:text-[#cce5da]">
-              Teléfono
+              {{ 'users.fieldPhone' | t }}
             </label>
             <input
               id="user-phone"
@@ -410,7 +410,7 @@
               class="glass-input block w-full px-3.5 py-2 text-sm"
             />
             @if (hasFieldError('phone')) {
-              <p class="text-xs text-rose-600 dark:text-rose-400">Máximo 30 caracteres.</p>
+              <p class="text-xs text-rose-600 dark:text-rose-400">{{ 'users.errPhone' | t }}</p>
             }
           </div>
         </div>
@@ -423,7 +423,7 @@
             class="h-4 w-4 rounded border-white/70 bg-white/60 accent-emerald-600 focus:ring-emerald-500 dark:border-white/20 dark:bg-white/10"
           />
           <label for="user-active" class="text-sm text-[#163a2e] dark:text-[#cce5da]">
-            Usuario habilitado al guardar
+            {{ 'users.fieldActiveOnSave' | t }}
           </label>
         </div>
 
@@ -433,7 +433,7 @@
             (click)="closeModal()"
             class="glass-inset px-4 py-2 text-sm font-semibold text-[#163a2e] hover:bg-white/70 dark:text-[#cce5da] dark:hover:bg-white/10"
           >
-            Cancelar
+            {{ 'common.cancel' | t }}
           </button>
           <button
             type="submit"
@@ -442,10 +442,10 @@
           >
             {{
               usersService.isSaving()
-                ? 'Guardando...'
+                ? ('common.saving' | t)
                 : editingUser()
-                  ? 'Guardar cambios'
-                  : 'Crear usuario'
+                  ? ('users.btnSaveChanges' | t)
+                  : ('users.btnCreateUser' | t)
             }}
           </button>
         </div>
@@ -462,11 +462,11 @@
     aria-modal="true"
   >
     <div class="glass-modal w-full max-w-md p-5 sm:p-6">
-      <h2 class="text-lg font-bold text-[#06241b] dark:text-white">Confirmar eliminación</h2>
+      <h2 class="text-lg font-bold text-[#06241b] dark:text-white">{{ 'users.deleteTitle' | t }}</h2>
       <p class="mt-2 text-sm text-[#355c4d] dark:text-[#9ec5b6]">
-        ¿Seguro que deseas eliminar a
+        {{ 'users.deleteConfirmBefore' | t }}
         <span class="font-semibold text-[#06241b] dark:text-white">{{ target.fullName }}</span>
-        ({{ target.email }})? Esta acción quitará el registro de la lista actual.
+        ({{ target.email }}){{ 'users.deleteConfirmAfter' | t }}
       </p>
 
       <div class="mt-5 flex items-center justify-end gap-2.5">
@@ -475,14 +475,14 @@
           (click)="cancelDelete()"
           class="glass-inset px-4 py-2 text-sm font-semibold text-[#163a2e] hover:bg-white/70 dark:text-[#cce5da] dark:hover:bg-white/10"
         >
-          Cancelar
+          {{ 'common.cancel' | t }}
         </button>
         <button
           type="button"
           (click)="confirmDelete()"
           class="rounded-xl border border-rose-500/40 bg-rose-600/90 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-600"
         >
-          Eliminar
+          {{ 'users.btnDelete' | t }}
         </button>
       </div>
     </div>

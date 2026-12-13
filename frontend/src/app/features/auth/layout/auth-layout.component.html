@@ -20,15 +20,16 @@
         </div>
         <div>
           <span class="text-sm font-bold tracking-tight text-[#06241b] dark:text-[#f0fdf7]">
-            Radar de Fugas Silenciosas
+            {{ 'auth.brandTitle' | t }}
           </span>
           <p class="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-            Detector de Anomalías y Desperdicio Operativo
+            {{ 'auth.brandSubtitle' | t }}
           </p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <app-locale-currency-controls />
         <app-accent-picker mode="compact" />
         <app-theme-toggle />
       </div>
@@ -40,10 +41,10 @@
       <div class="glass-card-forest col-span-2 flex flex-col justify-between p-6">
         <div class="space-y-2">
           <h1 class="text-2xl xl:text-3xl font-bold tracking-tight text-white leading-tight">
-            Detecta fugas silenciosas y desperdicio operativo en tu nube AWS
+            {{ 'auth.heroTitle' | t }}
           </h1>
           <p class="text-sm text-emerald-100/90 leading-relaxed">
-            Cruza AWS Billing CUR, EC2, RDS, EBS, S3, NAT Gateway, ELB, Lambda, CloudWatch y Amazon Bedrock para identificar ahorro anualizado con evidencia SQL.
+            {{ 'auth.heroDesc' | t }}
           </p>
         </div>
       </div>
@@ -51,12 +52,12 @@
       <!-- Bloque Menta -->
       <div class="glass-card-mint flex flex-col justify-between p-4">
         <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-          Ingesta
+          {{ 'auth.card1Label' | t }}
         </span>
         <div class="mt-3">
           <h2 class="text-sm font-bold text-[#06241b] dark:text-white">Amazon S3</h2>
           <p class="mt-1 text-xs text-[#2b5243] dark:text-[#a8cfc0]">
-            Almacenamiento de 10 fuentes AWS FinOps en CSV/JSON (CUR, EC2, RDS, Bedrock).
+            {{ 'auth.card1Desc' | t }}
           </p>
         </div>
       </div>
@@ -64,12 +65,12 @@
       <!-- Bloque Teal -->
       <div class="glass-card-teal flex flex-col justify-between p-4">
         <span class="text-[11px] font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-          ETL & Cruce
+          {{ 'auth.card2Label' | t }}
         </span>
         <div class="mt-3">
           <h2 class="text-sm font-bold text-[#06241b] dark:text-white">Lambda & AWS Glue</h2>
           <p class="mt-1 text-xs text-[#28504e] dark:text-[#a2cdcb]">
-            Normalización automática al estándar FinOps FOCUS y catálogo unificado.
+            {{ 'auth.card2Desc' | t }}
           </p>
         </div>
       </div>
@@ -77,12 +78,12 @@
       <!-- Bloque Salvia -->
       <div class="glass-card-sage flex flex-col justify-between p-4">
         <span class="text-[11px] font-semibold uppercase tracking-wider text-lime-800 dark:text-lime-300">
-          SQL Rápido
+          {{ 'auth.card3Label' | t }}
         </span>
         <div class="mt-3">
           <h2 class="text-sm font-bold text-[#06241b] dark:text-white">Amazon Athena</h2>
           <p class="mt-1 text-xs text-[#345032] dark:text-[#aecba9]">
-            Correlación multi-fuente por cuenta, entorno, recurso AWS y etiquetas Owner.
+            {{ 'auth.card3Desc' | t }}
           </p>
         </div>
       </div>
@@ -90,19 +91,19 @@
       <!-- Bloque Verde Principal -->
       <div class="glass-card-primary flex flex-col justify-between p-4">
         <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">
-          IA Ejecutiva
+          {{ 'auth.card4Label' | t }}
         </span>
         <div class="mt-3">
           <h2 class="text-sm font-bold text-white">Amazon Bedrock</h2>
           <p class="mt-1 text-xs text-emerald-50/90">
-            Redacción automática del Top 3 de hallazgos con causa raíz.
+            {{ 'auth.card4Desc' | t }}
           </p>
         </div>
       </div>
 
       <!-- Pie flotante -->
       <div class="glass-card col-span-2 flex items-center justify-between px-5 py-3.5 text-xs text-[#2b5243] dark:text-[#9ec5b6]">
-        <span>Radar de Fugas FinOps AWS</span>
+        <span>{{ 'auth.footerBrand' | t }}</span>
         <span>&copy; {{ currentYear }} Hackathon AWS</span>
       </div>
     </aside>

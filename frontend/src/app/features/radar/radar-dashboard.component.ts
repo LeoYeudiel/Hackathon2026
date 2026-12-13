@@ -26,6 +26,9 @@ import {
   Tooltip,
 } from 'chart.js';
 import { AccentChartPalette, ThemeService } from '../../core/services/theme.service';
+import { CurrencyService } from '../../core/services/currency.service';
+import { I18nService } from '../../core/services/i18n.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { FinanceService } from '../finance/services/finance.service';
 import {
   DailySpendPoint,
@@ -56,7 +59,7 @@ Chart.register(
 interface SourceCardMeta {
   type: DataSourceType;
   title: string;
-  subtitle: string;
+  subtitleKey: string;
   accept: string;
   sampleName: string;
   badge: string;
@@ -65,12 +68,14 @@ interface SourceCardMeta {
 @Component({
   selector: 'app-radar-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './radar-dashboard.component.html',
 })
 export class RadarDashboardComponent implements OnInit, OnDestroy {
   readonly radarService = inject(RadarService);
   readonly financeService = inject(FinanceService);
+  readonly currencyService = inject(CurrencyService);
+  readonly i18n = inject(I18nService);
   private readonly themeService = inject(ThemeService);
 
   private readonly dailyTrendCanvas =
@@ -92,17 +97,17 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   readonly draggingSource = signal<DataSourceType | null>(null);
   readonly copiedKey = signal<string | null>(null);
 
-  readonly remediationSteps: Array<{ id: FindingRemediationStatus; label: string }> = [
-    { id: 'PENDIENTE', label: 'Pendiente' },
-    { id: 'EN_PROGRESO', label: 'En progreso' },
-    { id: 'RESUELTO', label: 'Resuelto' },
+  readonly remediationSteps: Array<{ id: FindingRemediationStatus; labelKey: string }> = [
+    { id: 'PENDIENTE', labelKey: 'radar.statusPendiente' },
+    { id: 'EN_PROGRESO', labelKey: 'radar.statusEnProgreso' },
+    { id: 'RESUELTO', labelKey: 'radar.statusResuelto' },
   ];
 
   readonly sourceCards: SourceCardMeta[] = [
     {
       type: 'CLOUD_BILLING_CUR',
       title: '1. AWS Billing CUR',
-      subtitle: 'Gasto consolidado y tags por cuenta/entorno',
+      subtitleKey: 'radar.src.CLOUD_BILLING_CUR',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '01_aws_billing_cur.csv',
       badge: 'CUR',
@@ -110,7 +115,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'EC2_COMPUTE',
       title: '2. Amazon EC2',
-      subtitle: 'CPU, memoria y horas ociosas en dev/staging',
+      subtitleKey: 'radar.src.EC2_COMPUTE',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '02_ec2_compute.csv',
       badge: 'EC2',
@@ -118,7 +123,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'RDS_DATABASES',
       title: '3. Amazon RDS',
-      subtitle: 'Instancias SQL sobredimensionadas y 24/7',
+      subtitleKey: 'radar.src.RDS_DATABASES',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '03_rds_databases.csv',
       badge: 'RDS',
@@ -126,7 +131,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'EBS_STORAGE',
       title: '4. Amazon EBS',
-      subtitle: 'Volúmenes unattached y bloques huérfanos',
+      subtitleKey: 'radar.src.EBS_STORAGE',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '04_ebs_storage.csv',
       badge: 'EBS',
@@ -134,7 +139,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'S3_OBJECTS',
       title: '5. Amazon S3',
-      subtitle: 'Buckets Standard sin reglas de Lifecycle',
+      subtitleKey: 'radar.src.S3_OBJECTS',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '05_s3_objects.csv',
       badge: 'S3',
@@ -142,7 +147,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'VPC_NAT_TRANSFER',
       title: '6. NAT Gateway',
-      subtitle: 'Transferencia saliente sin VPC Endpoint',
+      subtitleKey: 'radar.src.VPC_NAT_TRANSFER',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '06_vpc_nat_transfer.csv',
       badge: 'NAT',
@@ -150,7 +155,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'ELB_EIP_NETWORK',
       title: '7. ELB & Elastic IPs',
-      subtitle: 'Balanceadores sin tráfico e IPs libres',
+      subtitleKey: 'radar.src.ELB_EIP_NETWORK',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '07_elb_eip_network.csv',
       badge: 'ELB',
@@ -158,7 +163,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'LAMBDA_SERVERLESS',
       title: '8. AWS Lambda',
-      subtitle: 'Tormentas de reintentos y alta tasa de error',
+      subtitleKey: 'radar.src.LAMBDA_SERVERLESS',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '08_lambda_serverless.csv',
       badge: 'Lambda',
@@ -166,7 +171,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'CLOUDWATCH_LOGS',
       title: '9. CloudWatch Logs',
-      subtitle: 'Ingesta masiva debug sin retención',
+      subtitleKey: 'radar.src.CLOUDWATCH_LOGS',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '09_cloudwatch_logs.csv',
       badge: 'Logs',
@@ -174,7 +179,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     {
       type: 'BEDROCK_GENAI',
       title: '10. Amazon Bedrock',
-      subtitle: 'Picos de tokens en modelos premium',
+      subtitleKey: 'radar.src.BEDROCK_GENAI',
       accept: '.csv,.json,text/csv,application/json',
       sampleName: '10_bedrock_genai.csv',
       badge: 'Bedrock',
@@ -239,6 +244,9 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
       const analysis = this.radarService.analysis();
       const dark = this.themeService.isDark();
       const palette = this.themeService.accentPalette();
+      this.currencyService.currency();
+      this.currencyService.rates();
+      this.i18n.lang();
       const trendCanvas = this.dailyTrendCanvas()?.nativeElement;
       const serviceCanvas = this.serviceEfficiencyCanvas()?.nativeElement;
       const wasteCanvas = this.wasteCategoryCanvas()?.nativeElement;
@@ -277,9 +285,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.radarService.errorMessage.set(
-          'No se pudo conectar con el backend en http://localhost:8081. Inicia Spring Boot para cargar fuentes reales.',
-        );
+        this.radarService.errorMessage.set(this.i18n.t('radar.errBackend'));
       },
     });
   }
@@ -337,7 +343,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   uploadFile(type: DataSourceType, file: File): void {
     this.radarService.uploadSource(type, file).subscribe({
       error: (err) => {
-        const detail = err?.error?.detail || 'Error al procesar el archivo. Verifica el formato CSV/JSON.';
+        const detail = err?.error?.detail || this.i18n.t('radar.errUpload');
         this.radarService.errorMessage.set(detail);
       },
     });
@@ -346,7 +352,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   runAnalysis(): void {
     this.radarService.analyze().subscribe({
       error: (err) => {
-        const detail = err?.error?.detail || 'No se pudo completar el análisis FinOps.';
+        const detail = err?.error?.detail || this.i18n.t('radar.errAnalyze');
         this.radarService.errorMessage.set(detail);
       },
     });
@@ -407,8 +413,19 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   metricEntries(finding: ExecutiveFinding): Array<{ key: string; value: string }> {
     return Object.entries(finding.supportingMetrics ?? {}).map(([key, value]) => ({
       key,
-      value,
+      value: this.formatMetricValue(value),
     }));
+  }
+
+  private formatMetricValue(value: string): string {
+    const match = /^\$([0-9,.]+)\s*USD$/i.exec(value.trim());
+    if (match) {
+      const parsed = Number(match[1].replace(/,/g, ''));
+      if (Number.isFinite(parsed)) {
+        return this.currencyService.formatFromUsd(parsed);
+      }
+    }
+    return value;
   }
 
   severityBadgeClass(severity: string): string {
@@ -435,15 +452,47 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
   }
 
   formatUsd(value: number): string {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 0,
-    }).format(value);
+    return this.currencyService.formatFromUsd(value);
+  }
+
+  formatUsdMentions(text: string): string {
+    if (!text) {
+      return text;
+    }
+    return text.replace(/\$([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*USD/gi, (full, num) => {
+      const parsed = Number(String(num).replace(/,/g, ''));
+      return Number.isFinite(parsed) ? this.currencyService.formatFromUsd(parsed) : full;
+    });
+  }
+
+  translateSeverity(severity: string): string {
+    switch (severity.toUpperCase()) {
+      case 'CRITICO':
+        return this.i18n.t('radar.severityCritico');
+      case 'ALTO':
+        return this.i18n.t('radar.severityAlto');
+      default:
+        return this.i18n.t('radar.severityMedio');
+    }
+  }
+
+  translateWasteCategory(category: string): string {
+    switch (category) {
+      case 'Ociosidad 24/7 & Rightsizing':
+        return this.i18n.t('radar.catIdle');
+      case 'Red, Serverless & Logs':
+        return this.i18n.t('radar.catNetLogs');
+      case 'GenAI Bedrock Tokens':
+        return this.i18n.t('radar.catBedrock');
+      case 'Zombis & Sin Etiquetas':
+        return this.i18n.t('radar.catZombies');
+      default:
+        return category;
+    }
   }
 
   formatNumber(value: number): string {
-    return new Intl.NumberFormat('en-US').format(value);
+    return new Intl.NumberFormat(this.i18n.intlLocale()).format(value);
   }
 
   private renderDailyTrendChart(
@@ -456,6 +505,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
 
     const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
+    const code = this.currencyService.currency();
 
     this.dailyTrendChart = new Chart(canvas, {
       type: 'bar',
@@ -464,8 +514,8 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         datasets: [
           {
             type: 'bar',
-            label: 'Gasto diario real (USD)',
-            data: points.map((p) => p.actualCostUsd),
+            label: `${this.i18n.t('radar.chartDailyActual')} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.actualCostUsd)),
             backgroundColor: points.map((p) =>
               p.anomalous
                 ? dark
@@ -479,8 +529,8 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
           },
           {
             type: 'line',
-            label: 'Baseline esperado (Mediana)',
-            data: points.map((p) => p.baselineCostUsd),
+            label: `${this.i18n.t('radar.chartDailyBaseline')} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.baselineCostUsd)),
             borderColor: dark ? palette.primaryHex : palette.secondaryHex,
             backgroundColor: 'transparent',
             pointRadius: 2,
@@ -494,6 +544,12 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         maintainAspectRatio: false,
         plugins: {
           legend: { labels: { color: textColor } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) =>
+                ` ${ctx.dataset.label}: ${this.currencyService.formatConverted(Number(ctx.parsed.y))}`,
+            },
+          },
         },
         scales: {
           x: {
@@ -504,7 +560,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (v) => this.formatUsd(Number(v)),
+              callback: (v) => this.currencyService.formatConverted(Number(v)),
             },
           },
         },
@@ -522,6 +578,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
 
     const textColor = dark ? '#d1e8de' : '#1e4638';
     const gridColor = dark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(6, 78, 59, 0.12)';
+    const code = this.currencyService.currency();
 
     this.serviceEfficiencyChart = new Chart(canvas, {
       type: 'bar',
@@ -529,14 +586,14 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         labels: points.map((p) => `${p.service} (${p.environment})`),
         datasets: [
           {
-            label: 'Costo total (USD)',
-            data: points.map((p) => p.totalCostUsd),
+            label: `${this.i18n.t('radar.chartServiceTotal')} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.totalCostUsd)),
             backgroundColor: dark ? palette.barDark : palette.barLight,
             borderRadius: 6,
           },
           {
-            label: 'Desperdicio / Fuga (USD)',
-            data: points.map((p) => p.wasteCostUsd),
+            label: `${this.i18n.t('radar.chartServiceWaste')} (${code})`,
+            data: points.map((p) => this.currencyService.convertFromUsd(p.wasteCostUsd)),
             backgroundColor: dark ? 'rgba(244, 63, 94, 0.85)' : 'rgba(225, 29, 72, 0.82)',
             borderRadius: 6,
           },
@@ -547,6 +604,12 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
         maintainAspectRatio: false,
         plugins: {
           legend: { labels: { color: textColor } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) =>
+                ` ${ctx.dataset.label}: ${this.currencyService.formatConverted(Number(ctx.parsed.y))}`,
+            },
+          },
         },
         scales: {
           x: {
@@ -557,7 +620,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (v) => this.formatUsd(Number(v)),
+              callback: (v) => this.currencyService.formatConverted(Number(v)),
             },
           },
         },
@@ -578,10 +641,10 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
     this.wasteCategoryChart = new Chart(canvas, {
       type: 'doughnut',
       data: {
-        labels: categories.map((c) => c.category),
+        labels: categories.map((c) => this.translateWasteCategory(c.category)),
         datasets: [
           {
-            data: categories.map((c) => c.amountUsd),
+            data: categories.map((c) => this.currencyService.convertFromUsd(c.amountUsd)),
             backgroundColor: categories.map((_, idx) => this.wasteCategoryColor(idx, palette)),
             borderColor: dark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.90)',
             borderWidth: 2,
@@ -601,7 +664,7 @@ export class RadarDashboardComponent implements OnInit, OnDestroy {
             callbacks: {
               label: (ctx) => {
                 const item = categories[ctx.dataIndex];
-                return ` ${item.category}: ${this.formatUsd(item.amountUsd)} (${item.sharePercentage}%)`;
+                return ` ${this.translateWasteCategory(item.category)}: ${this.formatUsd(item.amountUsd)} (${item.sharePercentage}%)`;
               },
             },
           },
