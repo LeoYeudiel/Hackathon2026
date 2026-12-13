@@ -3,6 +3,8 @@ import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { finalize, Observable, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AuthSessionStore } from '../../../core/services/auth-session.store';
+import { AppLanguage } from '../../../core/i18n/translations';
+import { I18nService } from '../../../core/services/i18n.service';
 import {
   DataSourceType,
   FindingRemediationStatus,
@@ -15,8 +17,10 @@ import {
 export class RadarService {
   private readonly http = inject(HttpClient);
   private readonly sessionStore = inject(AuthSessionStore);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/radar`;
   private lastSessionUserId: string | null = this.sessionStore.currentUser()?.id ?? null;
+  private lastLang: AppLanguage = this.i18n.lang();
 
   readonly status = signal<RadarStatusResponse | null>(null);
   readonly analysis = signal<RadarAnalysisResponse | null>(null);
@@ -31,6 +35,15 @@ export class RadarService {
       if (activeUserId !== this.lastSessionUserId) {
         this.lastSessionUserId = activeUserId;
         this.resetState();
+      }
+    });
+    effect(() => {
+      const nextLang = this.i18n.lang();
+      if (nextLang !== this.lastLang) {
+        this.lastLang = nextLang;
+        if (this.analysis() !== null && !this.isAnalyzing()) {
+          this.fetchLatestAnalysis(nextLang).subscribe({ error: () => undefined });
+        }
       }
     });
   }
@@ -74,10 +87,13 @@ export class RadarService {
     );
   }
 
-  fetchLatestAnalysis(): Observable<RadarAnalysisResponse> {
-    return this.http.get<RadarAnalysisResponse>(`${this.baseUrl}/analysis/latest`).pipe(
-      tap((res) => this.applyAnalysis(res)),
-    );
+  fetchLatestAnalysis(lang?: AppLanguage): Observable<RadarAnalysisResponse> {
+    const activeLang = lang ?? this.i18n.lang();
+    return this.http
+      .get<RadarAnalysisResponse>(`${this.baseUrl}/analysis/latest`, {
+        params: { lang: activeLang },
+      })
+      .pipe(tap((res) => this.applyAnalysis(res)));
   }
 
   uploadSource(sourceType: DataSourceType, file: File): Observable<SourceUploadSummary> {
@@ -188,10 +204,13 @@ export class RadarService {
   }
 
   private applyAnalysis(res: RadarAnalysisResponse): void {
+    const sameAnalysis = this.analysis()?.analysisId === res.analysisId;
     this.analysis.set(res);
-    this.findingStatuses.set({});
-    if (res.analysisId) {
-      this.fetchFindingStatuses(res.analysisId);
+    if (!sameAnalysis) {
+      this.findingStatuses.set({});
+      if (res.analysisId) {
+        this.fetchFindingStatuses(res.analysisId);
+      }
     }
   }
 

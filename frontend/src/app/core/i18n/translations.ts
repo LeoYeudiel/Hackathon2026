@@ -286,6 +286,10 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'glossary.remediationTitle': 'Acciones de Remediación FinOps',
     'glossary.cliTitle': 'Ejemplo AWS CLI',
     'glossary.relatedColumns': 'Columnas CSV:',
+    'glossary.sev.Crítica': 'Crítica',
+    'glossary.sev.Alta': 'Alta',
+    'glossary.sev.Media': 'Media',
+    'glossary.sev.Informativa': 'Informativa',
 
     // Usuarios
     'users.title': 'Gestión de Usuarios',
@@ -385,6 +389,12 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'accent.customHexDesc': 'Aplica cualquier tono manteniendo contraste claro/oscuro',
     'accent.activePreview': 'Vista previa activa:',
     'accent.previewBtn': 'Botón FinOps',
+    'accent.preset.emerald': 'Esmeralda',
+    'accent.preset.teal': 'Océano Teal',
+    'accent.preset.blue': 'Azul Cloud',
+    'accent.preset.indigo': 'Índigo',
+    'accent.preset.amber': 'Ámbar AWS',
+    'accent.preset.rose': 'Coral',
   },
 
   en: {
@@ -672,6 +682,10 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'glossary.remediationTitle': 'FinOps Remediation Actions',
     'glossary.cliTitle': 'AWS CLI Example',
     'glossary.relatedColumns': 'CSV Columns:',
+    'glossary.sev.Crítica': 'Critical',
+    'glossary.sev.Alta': 'High',
+    'glossary.sev.Media': 'Medium',
+    'glossary.sev.Informativa': 'Informational',
 
     // Users
     'users.title': 'User Management',
@@ -771,5 +785,11 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'accent.customHexDesc': 'Apply any hue while preserving light/dark contrast',
     'accent.activePreview': 'Active preview:',
     'accent.previewBtn': 'FinOps Button',
+    'accent.preset.emerald': 'Emerald',
+    'accent.preset.teal': 'Ocean Teal',
+    'accent.preset.blue': 'Cloud Blue',
+    'accent.preset.indigo': 'Indigo',
+    'accent.preset.amber': 'AWS Amber',
+    'accent.preset.rose': 'Coral',
   },
 };

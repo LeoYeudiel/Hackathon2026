@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { I18nService } from '../../core/services/i18n.service';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import {
-  GLOSSARY_ENTRIES,
+  getGlossaryEntries,
   GlossaryCategory,
   GlossaryEntry,
   GlossarySeverity,
@@ -23,7 +23,7 @@ interface CategoryTab {
 })
 export class GlossaryComponent {
   readonly i18n = inject(I18nService);
-  readonly entries = GLOSSARY_ENTRIES;
+  readonly entries = computed(() => getGlossaryEntries(this.i18n.lang()));
 
   readonly tabs: CategoryTab[] = [
     { id: 'ALL', labelKey: 'glossary.tabAll' },
@@ -37,18 +37,21 @@ export class GlossaryComponent {
   readonly expandedIds = signal<Set<string>>(new Set(['leak-ec2', 'leak-nat', 'leak-bedrock']));
   readonly copiedId = signal<string | null>(null);
 
-  readonly categoryCounts = computed<Record<GlossaryCategory, number>>(() => ({
-    ALL: this.entries.length,
-    LEAKS: this.entries.filter((e) => e.category === 'LEAKS').length,
-    CSV_COLUMNS: this.entries.filter((e) => e.category === 'CSV_COLUMNS').length,
-    FINOPS_CONCEPTS: this.entries.filter((e) => e.category === 'FINOPS_CONCEPTS').length,
-  }));
+  readonly categoryCounts = computed<Record<GlossaryCategory, number>>(() => {
+    const list = this.entries();
+    return {
+      ALL: list.length,
+      LEAKS: list.filter((e) => e.category === 'LEAKS').length,
+      CSV_COLUMNS: list.filter((e) => e.category === 'CSV_COLUMNS').length,
+      FINOPS_CONCEPTS: list.filter((e) => e.category === 'FINOPS_CONCEPTS').length,
+    };
+  });
 
   readonly filteredEntries = computed<GlossaryEntry[]>(() => {
     const category = this.selectedCategory();
     const query = this.searchQuery().trim().toLowerCase();
 
-    return this.entries.filter((entry) => {
+    return this.entries().filter((entry) => {
       const matchesCat = category === 'ALL' || entry.category === category;
       if (!matchesCat) {
         return false;

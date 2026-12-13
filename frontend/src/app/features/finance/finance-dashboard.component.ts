@@ -282,6 +282,19 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     return this.currencyService.formatFromUsd(value);
   }
 
+  localizeMonth(month: string): string {
+    if (this.i18n.lang() !== 'en') {
+      return month;
+    }
+    const map: Record<string, string> = {
+      Ene: 'Jan',
+      Abr: 'Apr',
+      Ago: 'Aug',
+      Dic: 'Dec',
+    };
+    return map[month] ?? month;
+  }
+
   categoryBadgeClass(category: CloudServiceCategory): string {
     switch (category) {
       case 'Amazon Bedrock':
@@ -397,7 +410,7 @@ export class FinanceDashboardComponent implements OnInit, OnDestroy {
     this.comparisonChart = new Chart(canvas, {
       type: 'bar',
       data: {
-        labels: stats.map((s) => s.month),
+        labels: stats.map((s) => this.localizeMonth(s.month)),
         datasets: [
           {
             label: en ? 'Budget' : 'Presupuesto',

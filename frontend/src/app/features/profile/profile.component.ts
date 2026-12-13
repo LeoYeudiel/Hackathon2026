@@ -9,6 +9,7 @@ import { ThemeService } from '../../core/services/theme.service';
 import { AccentPickerComponent } from '../../shared/components/accent-picker/accent-picker.component';
 import { ThemeToggleComponent } from '../../shared/components/theme-toggle/theme-toggle.component';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { localizeActivityItem } from './activity-localizer';
 
 @Component({
   selector: 'app-profile',
@@ -41,6 +42,15 @@ export class ProfileComponent implements OnInit {
       return parts[0].slice(0, 2).toUpperCase();
     }
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  });
+
+  readonly localizedActivity = computed(() => {
+    const lang = this.i18n.lang();
+    this.currencyService.currency();
+    this.currencyService.rates();
+    return this.authService
+      .recentActivity()
+      .map((item) => localizeActivityItem(item, lang, (usd) => this.currencyService.formatFromUsd(usd)));
   });
 
   readonly form = this.fb.nonNullable.group({

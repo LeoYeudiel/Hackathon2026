@@ -1,3 +1,6 @@
+import type { AppLanguage } from '../../core/i18n/translations';
+import { GLOSSARY_ENTRIES_EN } from './glossary.data.en';
+
 export type GlossaryCategory = 'ALL' | 'LEAKS' | 'CSV_COLUMNS' | 'FINOPS_CONCEPTS';
 
 export type GlossarySeverity = 'Crítica' | 'Alta' | 'Media' | 'Informativa';
@@ -419,3 +422,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     keywords: ['budget', 'presupuesto', 'umbral', 'warning', 'critico', 'ahorro anualizado', 'onboarding'],
   },
 ];
+
+export function getGlossaryEntries(lang: AppLanguage): GlossaryEntry[] {
+  return lang === 'en' ? GLOSSARY_ENTRIES_EN : GLOSSARY_ENTRIES;
+}

@@ -247,7 +247,7 @@
     </div>
 
     <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-      @for (item of authService.recentActivity(); track item.id) {
+      @for (item of localizedActivity(); track item.id) {
         <div class="glass-inset flex items-center justify-between gap-3 px-3.5 py-2.5">
           <div class="min-w-0">
             <p class="truncate text-xs sm:text-sm font-semibold text-[#06241b] dark:text-white">

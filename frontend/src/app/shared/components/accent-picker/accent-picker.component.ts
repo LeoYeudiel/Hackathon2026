@@ -1,4 +1,5 @@
 import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
+import { I18nService } from '../../../core/services/i18n.service';
 import { AccentPresetId, ThemeService } from '../../../core/services/theme.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 
@@ -74,7 +75,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
                     class="h-3.5 w-3.5 shrink-0 rounded-full border border-white/80 shadow-sm"
                     [style.backgroundColor]="preset.swatchHex"
                   ></span>
-                  <span class="truncate">{{ preset.label }}</span>
+                  <span class="truncate">{{ ('accent.preset.' + preset.id) | t }}</span>
                 </button>
               }
             </div>
@@ -138,7 +139,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
                   class="h-4 w-4 shrink-0 rounded-full border border-white/80 shadow-sm"
                   [style.backgroundColor]="preset.swatchHex"
                 ></span>
-                <span class="truncate">{{ preset.label }}</span>
+                <span class="truncate">{{ ('accent.preset.' + preset.id) | t }}</span>
               </span>
               @if (themeService.accent() === preset.id) {
                 <svg class="h-3.5 w-3.5 shrink-0 text-accent-600 dark:text-accent-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
@@ -197,6 +198,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 export class AccentPickerComponent {
   readonly mode = input<'compact' | 'full'>('compact');
   readonly themeService = inject(ThemeService);
+  private readonly i18n = inject(I18nService);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
 
   readonly isOpen = signal(false);
@@ -212,13 +214,12 @@ export class AccentPickerComponent {
   });
 
   readonly activeLabel = computed(() => {
+    this.i18n.lang();
     const active = this.themeService.accent();
     if (active === 'custom') {
-      return `Custom (${this.themeService.customAccentHex()})`;
+      return `${this.i18n.t('accent.custom')} (${this.themeService.customAccentHex()})`;
     }
-    return (
-      this.themeService.presets.find((p) => p.id === active)?.label ?? 'Esmeralda'
-    );
+    return this.i18n.t(`accent.preset.${active}`);
   });
 
   toggleOpen(): void {

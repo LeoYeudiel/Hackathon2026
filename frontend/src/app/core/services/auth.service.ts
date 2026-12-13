@@ -344,16 +344,22 @@ export class AuthService {
             this.sessionStore.currentUser.set(this.mergeBackendProfile(current, remote));
             this.currencyService.hydrateFromBackend(remote.currency);
             this.i18nService.hydrateFromBackend(remote.language);
+            const en = this.i18nService.lang() === 'en';
             this.loadRecentActivity();
             return {
               success: true,
-              message: 'Tu perfil se guardó en la base de datos correctamente.',
+              message: en
+                ? 'Your profile was saved to the database.'
+                : 'Tu perfil se guardó en la base de datos correctamente.',
             };
           }),
           catchError(() =>
             of({
               success: false,
-              message: 'No se pudo guardar el perfil en el servidor. Verifica tu conexión.',
+              message:
+                this.i18nService.lang() === 'en'
+                  ? 'Could not save profile on the server. Check your connection.'
+                  : 'No se pudo guardar el perfil en el servidor. Verifica tu conexión.',
             }),
           ),
         );
@@ -364,7 +370,10 @@ export class AuthService {
     this.sessionStore.currentUser.set({ ...current, ...cleanPayload });
     return of({
       success: true,
-      message: 'Perfil actualizado en sesión demo.',
+      message:
+        this.i18nService.lang() === 'en'
+          ? 'Profile updated in demo session.'
+          : 'Perfil actualizado en sesión demo.',
     });
   }
 
@@ -389,13 +398,19 @@ export class AuthService {
             this.loadRecentActivity();
             return {
               success: true,
-              message: `Rol actualizado en base de datos a ${merged.role}.`,
+              message:
+                this.i18nService.lang() === 'en'
+                  ? `Role updated in database to ${merged.role}.`
+                  : `Rol actualizado en base de datos a ${merged.role}.`,
             };
           }),
           catchError(() =>
             of({
               success: false,
-              message: 'No se pudo cambiar el rol en el servidor.',
+              message:
+                this.i18nService.lang() === 'en'
+                  ? 'Could not change role on the server.'
+                  : 'No se pudo cambiar el rol en el servidor.',
             }),
           ),
         );
@@ -406,7 +421,10 @@ export class AuthService {
     this.sessionStore.currentUser.set({ ...current, role: targetRole });
     return of({
       success: true,
-      message: `Rol actualizado a ${targetRole} en modo demo.`,
+      message:
+        this.i18nService.lang() === 'en'
+          ? `Role updated to ${targetRole} in demo mode.`
+          : `Rol actualizado a ${targetRole} en modo demo.`,
     });
   }
 
